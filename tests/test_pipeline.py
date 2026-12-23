@@ -1,0 +1,49 @@
+"""Unit tests for clause chunking in pipeline."""
+
+from __future__ import annotations
+
+import unittest
+
+from pocket_vox.pipeline import extract_ready_chunks
+
+
+class TestPipelineChunking(unittest.TestCase):
+    def test_sentence_boundary_splits_multiple(self) -> None:
+        ready, rem, emitted = extract_ready_chunks(
+            "Hello world. How are you? Still typing",
+            emitted_first_chunk=False,
+        )
+        self.assertEqual(ready, ["Hello world.", "How are you?"])
+        self.assertEqual(rem, "Still typing")
+        self.assertTrue(emitted)
+
+    def test_early_clause_split_only_before_first_chunk(self) -> None:
+        long_clause = (
+            "When you study distributed systems carefully and read the paper, "
+            "you notice several tradeoffs"
+        )
+        ready, rem, emitted = extract_ready_chunks(
+            long_clause,
+            emitted_first_chunk=False,
+            min_words=10,
+        )
+        self.assertEqual(
+            ready, ["When you study distributed systems carefully and read the paper,"]
+        )
+        self.assertEqual(rem, "you notice several tradeoffs")
+        self.assertTrue(emitted)
+
+        ready2, rem2, emitted2 = extract_ready_chunks(
+            "another long clause with a comma, and more words after it",
+            emitted_first_chunk=True,
+            min_words=5,
+        )
+        self.assertEqual(ready2, [])
+        self.assertEqual(
+            rem2, "another long clause with a comma, and more words after it"
+        )
+        self.assertTrue(emitted2)
+
+
+if __name__ == "__main__":
+    unittest.main()

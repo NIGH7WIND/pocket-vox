@@ -1,0 +1,45 @@
+# Copy to config.toml and customize as needed.
+# Environment variables and .env values override settings in config.toml.
+
+[asr]
+url = "http://127.0.0.1:8001"
+model = "nemotron-3.5"
+timeout_s = 60.0
+
+[llm]
+url = "http://127.0.0.1:8080/v1/chat/completions"
+model = "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf"
+max_tokens = 110
+timeout_s = 60.0
+system_prompt = "You are a concise study assistant spoken aloud. Answer in one or two short sentences. Avoid markdown, bullets, or raw code."
+
+[tts]
+model_path = "models/kokoro-v1.0.onnx"
+voices_path = "models/voices-v1.0.bin"
+voice = "af_heart"
+speed = 1.2
+device = "auto" # "auto", "cuda", or "cpu"
+
+[audio]
+sample_rate = 16000
+channels = 1
+min_record_seconds = 0.25
+beep_enabled = true
+
+[assistant]
+toggle_key = "caps_lock"
+max_history_turns = 6
+first_sent_clause_min_words = 14
+include_clipboard_on_doubt = true
+clipboard_max_chars = 1500
+
+[services]
+auto_start = true
+startup_timeout_s = 60.0
+llama_bin = "llama-server" # On Windows, use single quotes or forward slashes for paths, e.g. 'C:\llama-server\llama-server.exe'
+llama_model_path = "" # Path to your .gguf model (e.g. 'E:\models\gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf')
+llama_ctx_size = 4096
+llama_ngl = 99
+nemo_bin = "nemo-speech"
+nemo_device = "cpu"
+nemo_threads = 2
