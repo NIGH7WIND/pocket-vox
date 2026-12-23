@@ -1,5 +1,7 @@
 # Pocket Vox
 
+https://github.com/user-attachments/assets/4f3aaa4d-c434-4714-8e04-1e5afad9e557
+
 A **low-latency, 100% local push-to-talk voice assistant** that runs in **~2,400 MiB peak VRAM** and starts speaking in **~1.2 seconds**. Press a global hotkey from any app to ask a question out loud—optionally with your clipboard as context—and hear a streamed spoken response with a minimal floating HUD and instant barge-in.
 
 ```mermaid

@@ -44,6 +44,7 @@ class TTSConfig:
     voice: str = _env_field("af_heart", "KOKORO_VOICE")
     speed: float = _env_field(1.2, "KOKORO_SPEED")
     device: TTSDevice = _env_field("auto", "TTS_DEVICE")
+    end_pad_ms: int = _env_field(180, "KOKORO_END_PAD_MS")
 
 
 @dataclass(slots=True)

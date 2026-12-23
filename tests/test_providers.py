@@ -96,5 +96,23 @@ class TestRealtimeASR(unittest.TestCase):
         )
 
 
+class TestKokoroPadding(unittest.TestCase):
+    def test_synthesize_appends_trailing_silence(self) -> None:
+        from pocket_vox.config import TTSConfig
+        from pocket_vox.providers import KokoroTTS
+        import numpy as np
+
+        tts = object.__new__(KokoroTTS)
+        tts.cfg = TTSConfig(end_pad_ms=200)
+        tts._kokoro = MagicMock()
+        tts._kokoro.create.return_value = (np.ones(100, dtype=np.float32), 24000)
+
+        audio, sr = tts.synthesize("hi")
+        self.assertEqual(sr, 24000)
+        expected_pad = int(24000 * 200 / 1000)
+        self.assertEqual(len(audio), 100 + expected_pad)
+        self.assertTrue(np.all(audio[100:] == 0.0))
+
+
 if __name__ == "__main__":
     unittest.main()

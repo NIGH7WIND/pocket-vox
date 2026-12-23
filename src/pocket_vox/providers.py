@@ -125,7 +125,12 @@ class KokoroTTS:
         samples, sample_rate = self._kokoro.create(
             text, voice=self.cfg.voice, speed=self.cfg.speed
         )
-        return np.asarray(samples, dtype=np.float32), sample_rate
+        audio = np.asarray(samples, dtype=np.float32)
+        if self.cfg.end_pad_ms > 0:
+            pad_len = int(sample_rate * self.cfg.end_pad_ms / 1000)
+            if pad_len > 0:
+                audio = np.concatenate([audio, np.zeros(pad_len, dtype=np.float32)])
+        return audio, sample_rate
 
 
 def _build_realtime_ws_url(base_url: str, model: str) -> str:
