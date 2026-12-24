@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pocket_vox.audio import play_response
+from pocket_vox.audio import AudioMeter, play_response
 from pocket_vox.providers import KokoroTTS, LLMClient
 
 CLAUSE_BREAK_RE = re.compile(r"[,;:]\s+")
@@ -79,6 +79,7 @@ def respond_pipelined(
     first_sent_clause_min_words: int = 7,
     on_speaking: Callable[[], None] | None = None,
     end_pad_ms: int = 0,
+    meter: AudioMeter | None = None,
     synthesis_lock: threading.Lock | None = None,
 ) -> TurnMetrics | None:
     """Stream LLM tokens, synthesize chunks with Kokoro, and play them with barge-in."""
@@ -127,7 +128,7 @@ def respond_pipelined(
 
     def player_worker() -> None:
         try:
-            play_response(audio_q, cancel_event, playback_started)
+            play_response(audio_q, cancel_event, playback_started, meter)
         except BaseException as exc:
             errors.append(exc)
             cancel_event.set()

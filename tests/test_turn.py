@@ -10,13 +10,25 @@ import numpy as np
 import sounddevice as sd
 from pynput import keyboard
 
-from pocket_vox.audio import AudioRecorder, play_response
+from pocket_vox.audio import AudioMeter, AudioRecorder, play_response
 from pocket_vox.config import AppConfig
 from pocket_vox.controller import VoiceDoubtAssistant
 from pocket_vox.pipeline import respond_pipelined
 
 
 class TurnTests(unittest.TestCase):
+    def test_meter_normalizes_pcm_and_float_and_ignores_other_modes(self):
+        meter = AudioMeter()
+        self.assertEqual(meter.level("REC"), 0)
+        meter.mic = np.full(512, -2048, dtype=np.int16).tobytes()
+        meter.output = np.full(512, 0.0625, dtype=np.float32)
+        self.assertGreater(meter.level("REC"), 0)
+        self.assertAlmostEqual(meter.level("REC"), meter.level("SPEAKING"))
+        self.assertEqual(meter.level("ASR"), 0)
+        meter.mic = np.full(512, -32768, dtype=np.int16).tobytes()
+        self.assertEqual(meter.level("REC"), 1)
+
+
     @patch("pocket_vox.audio.sd.InputStream")
     def test_pcm_streamed_and_count_reset(self, stream):
         recorder = AudioRecorder(16000, 1)
@@ -109,7 +121,7 @@ class TurnTests(unittest.TestCase):
             clock.perf_counter.return_value = 1.25
             yield "Hello"
             clock.perf_counter.return_value = 1.5
-        def playback(q, cancel, notify):
+        def playback(q, cancel, notify, meter):
             q.get(timeout=1)
             notify(2.0)
             q.get(timeout=1)
@@ -127,7 +139,7 @@ class TurnTests(unittest.TestCase):
     @patch("pocket_vox.pipeline.play_response")
     def test_padding_once_after_last_chunk(self, play):
         audio = []
-        def drain(q, cancel, notify):
+        def drain(q, cancel, notify, meter):
             while (item := q.get(timeout=1)) is not None:
                 audio.append(item[0])
         play.side_effect = drain

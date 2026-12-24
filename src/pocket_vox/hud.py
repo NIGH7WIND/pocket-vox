@@ -7,14 +7,14 @@ import sys
 import time
 from collections.abc import Callable
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient, QLinearGradient, QConicalGradient
 from PySide6.QtWidgets import QApplication, QWidget
 
 PILL_W, PILL_H = 150, 60
 PAD = 20              # room around the pill for the glow
 BOTTOM_GAP = 72       # distance from the pill to the bottom of the screen
-WAVELENGTH = 180
+
 
 
 def _alpha(color: QColor, a: float) -> QColor:
@@ -31,22 +31,35 @@ def _mix(a: QColor, b: QColor, t: float) -> QColor:
     )
 
 
+class HUDQueue(queue.Queue):
+    """Wake Qt only for state changes, never for individual audio blocks."""
+    wake: Callable[[], None] | None = None
+
+    def put(self, item, block=True, timeout=None):
+        super().put(item, block, timeout)
+        if self.wake:
+            self.wake()
+
+
 class SpotlightHUD(QWidget):
     """Borderless always-on-top pill with animated soft waves."""
+
+    wake = Signal()
 
     # mode: (primary, secondary, seconds per wave cycle, default text)
     MODES = {
         "ERROR": ("#fb923c", "#ef4444", 2.0, "Try again"),
-        "REC": ("#38bdf8", "#2563eb", 1.6, "Listening"),
-        "ASR": ("#a855f7", "#7c3aed", 0.8, "Transcribing"),
-        "THINKING": ("#2dd4bf", "#38bdf8", 2.6, "Thinking"),
-        "SPEAKING": ("#fb7185", "#facc15", 1.4, "Speaking"),
+        "REC": ("#38bdf8", "#3b82f6", 1.6, "Listening"),
+        "ASR": ("#a78bfa", "#7c3aed", 0.8, "Transcribing"),
+        "THINKING": ("#2dd4bf", "#06b6d4", 2.6, "Thinking"),
+        "SPEAKING": ("#fb7185", "#fbbf24", 1.4, "Speaking"),
     }
 
     def __init__(
         self,
         ui_queue: "queue.Queue[tuple[str, str | None]]",
         on_interrupt: Callable[[], None] | None = None,
+        audio_level: Callable[[str], float] | None = None,
     ) -> None:
         self.app = QApplication.instance() or QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
@@ -81,7 +94,24 @@ class SpotlightHUD(QWidget):
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(16)
+        self.audio_level = audio_level
+        self.level = 0.0
+        self.label_age = 1.0
+        self.previous = None
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.wake.connect(self._tick, Qt.QueuedConnection)
+        if isinstance(ui_queue, HUDQueue):
+            ui_queue.wake = self.wake.emit
+        else:
+            self.timer.start(33)
+
+        self.pill = QRectF(PAD, PAD, PILL_W, PILL_H)
+        self.shape = QPainterPath()
+        self.shape.addRoundedRect(self.pill, 30, 30)
+        self.glass = QLinearGradient(0, PAD, 0, PAD + PILL_H)
+        self.glass.setColorAt(0, QColor(31, 38, 54, 248))
+        self.glass.setColorAt(0.55, QColor(12, 17, 30, 247))
+        self.glass.setColorAt(1, QColor(7, 11, 22, 248))
 
     # ---------- state ----------
     def request_quit(self) -> None:
@@ -96,16 +126,29 @@ class SpotlightHUD(QWidget):
         if mode is None or mode == "IDLE":
             self.mode = None
             return
+        if self.isVisible() and self.mode:
+            self.previous = (self.text, self.show_clipboard)
+            self.label_age = 0.0
+        else:
+            self.previous = None
+            self.label_age = 1.0
+        self.level = 0.0
         self.show_clipboard = mode == "REC_CLIPBOARD"
-        self.mode = mode = "REC" if self.show_clipboard else mode
+        mode = "REC" if self.show_clipboard else mode
+        self.mode = mode
         if mode == "ERROR":
             self.error_until = time.monotonic() + 2.0
         self.text = text or self.MODES.get(mode, self.MODES["REC"])[3]
         if not self.isVisible():
+            self.primary = QColor(self.MODES[mode][0])
+            self.secondary = QColor(self.MODES[mode][1])
+            self.orb_mix = 0.0
+            self.last = time.monotonic()
             self._place()
             self.setWindowOpacity(self.opacity)
             self.show()
             self.raise_()
+        self.timer.start(16)
 
     def _place(self) -> None:
         screen = self.app.primaryScreen().geometry()
@@ -136,12 +179,15 @@ class SpotlightHUD(QWidget):
             return
 
         # Fade in and out
-        step = dt / 0.18
+        step = dt / (0.22 if self.mode else 0.15)
         active = self.mode is not None
         self.opacity = min(1.0, self.opacity + step) if active else max(0.0, self.opacity - step)
-        self.setWindowOpacity(self.opacity)
-        if self.opacity == 0.0:
+        if self.opacity < 1 or self.windowOpacity() < 1:
+            self.setWindowOpacity(min(1.0, self.opacity * 1.35))
+        if self.opacity == 0.0 and not active:
             self.hide()
+            if isinstance(self.ui_queue, HUDQueue):
+                self.timer.stop()
             return
 
         # Crossfade colors; keep the last ones while fading out
@@ -154,6 +200,13 @@ class SpotlightHUD(QWidget):
         else:
             speed = 2.0
 
+        self.label_age += dt
+        target = self.audio_level(self.mode) if self.audio_level and self.mode in ("REC", "SPEAKING") else 0
+        self.level += (target - self.level) * (1 - math.exp(-dt * (32 if target > self.level else 7)))
+        fast = self.opacity < 1 or self.label_age < 0.15 or self.level > 0.05 or self.mode == "SPEAKING"
+        interval = 16 if fast else 33
+        if self.timer.interval() != interval:
+            self.timer.setInterval(interval)
         self.clock += dt
         self.phase[0] = (self.phase[0] + dt / speed) % 1.0
         self.phase[1] = (self.phase[1] + dt / (speed * 0.7)) % 1.0
@@ -164,93 +217,96 @@ class SpotlightHUD(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        pill = QRectF(PAD, PAD, PILL_W, PILL_H)
-        radius = PILL_H / 2
-        shape = QPainterPath()
-        shape.addRoundedRect(pill, radius, radius)
+        pill = self.pill
+        center = pill.center()
+        t = 1 - self.opacity
+        # Ease past full size once, without moving or resizing the native window.
+        scale = 1 + t * t * (0.24 - 0.30 * t) if self.mode else 1 - 0.04 * t
+        p.translate(center.x(), center.y() + (6 if self.mode else 4) * t * t)
+        p.scale(scale, scale)
+        p.translate(-center)
 
-        # Outer glow: stacked translucent rings, only outside the pill
-        outside = QPainterPath()
-        outside.addRect(QRectF(self.rect()))
+        pulse = 0.5 - 0.5 * math.cos(self.beat)
+        energy = pulse if self.mode == "ERROR" else self.level
+        p.setBrush(Qt.NoBrush)
+        for width, alpha in ((18, .025), (10, .045), (4, .075)):
+            p.setPen(QPen(_alpha(self.primary, alpha * (1 + energy)), width))
+            p.drawPath(self.shape)
+        p.fillPath(self.shape, self.glass)
         p.save()
-        p.setClipPath(outside.subtracted(shape))
-        p.setPen(Qt.NoPen)
-        for spread in range(PAD - 4, 0, -2):
-            p.setBrush(_alpha(self.primary, 0.06 * (1 - spread / (PAD - 2)) ** 2))
-            p.drawRoundedRect(
-                pill.adjusted(-spread, -spread, spread, spread),
-                radius + spread, radius + spread,
-            )
-        p.restore()
-
-        p.fillPath(shape, QColor(9, 13, 24, 240))
-
-        p.save()
-        p.setClipPath(shape)
-        p.setCompositionMode(QPainter.CompositionMode_Screen)
+        p.setClipPath(self.shape)
         if self.orb_mix > 0.01:
             self._draw_orbs(p, pill)
-        self._draw_wave(p, pill, self.phase[0], 60, 11, self.primary, 0.50, 0.0)
-        self._draw_wave(p, pill, self.phase[1], 65, 10, self.secondary, 0.45, math.pi)
+        self._draw_wave(p, pill, self.phase[0], self.primary, pulse)
+        self._draw_wave(p, pill, self.phase[1], self.secondary, 1 - pulse)
         p.restore()
 
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(_alpha(self.primary, 0.40), 1))
-        p.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+        angle = self.clock * 75 if self.mode == "THINKING" else 90 + 15 * math.sin(self.clock)
+        edge = QConicalGradient(center, angle)
+        for pos, strength in ((0, .8), (.12, .27), (.5, .52), (.88, .27), (1, .8)):
+            edge.setColorAt(pos, _alpha(self.primary, strength * (.75 + .25 * energy)))
+        edge.setColorAt(0.015, _alpha(QColor("white"), .48))
+        p.setPen(QPen(edge, 1))
+        p.drawPath(self.shape)
 
-        self._draw_text(p, pill)
+        progress = min(1.0, self.label_age / .15)
+        progress = progress * progress * (3 - 2 * progress)
+        if self.previous and progress < 1:
+            p.save()
+            p.setOpacity(1 - progress)
+            p.translate(0, -4 * progress)
+            self._draw_text(p, pill, *self.previous)
+            p.restore()
+        p.setOpacity(progress)
+        p.translate(0, 4 * (1 - progress))
+        self._draw_text(p, pill, self.text, self.show_clipboard)
         p.end()
 
-    def _draw_wave(self, p, pill, phase, base, amp, color, opacity, offset) -> None:
-        scale = 0.825 - 0.325 * math.cos(self.beat + offset)
-        floor = PILL_H + 8
-        layers = 12
-        layer_color = _alpha(color, 1 - (1 - opacity) ** (1 / layers))
-        for i in range(layers):
-            lift = (i - layers / 2) * 1.2
-            path = QPainterPath(QPointF(pill.left(), pill.bottom() + 12))
-            for x in range(0, PILL_W + 5, 4):
-                y = base - amp * math.sin(math.tau * (x / WAVELENGTH + phase))
-                y = floor - (floor - y) * scale
-                path.lineTo(pill.left() + x, pill.top() + y + lift)
-            path.lineTo(pill.right(), pill.bottom() + 12)
-            path.closeSubpath()
-            p.fillPath(path, layer_color)
+    def _draw_wave(self, p, pill, phase, color, pulse):
+        amplitude = 4 + 3 * pulse + 8 * self.level
+        base = pill.bottom() - 8 - 3 * pulse - 5 * self.level
+        path = QPainterPath()
+        for x in range(0, PILL_W + 1, 6):
+            y = base - amplitude * math.sin(math.tau * (x / 174 + phase))
+            if x:
+                path.lineTo(pill.left() + x, y)
+            else:
+                path.moveTo(pill.left(), y)
+        path.lineTo(pill.right(), pill.bottom())
+        path.lineTo(pill.left(), pill.bottom())
+        path.closeSubpath()
+        fill = QLinearGradient(0, base - amplitude, 0, pill.bottom())
+        strength = (1 - .88 * self.orb_mix) * (.55 + .25 * self.level)
+        fill.setColorAt(0, _alpha(color, strength * .52))
+        fill.setColorAt(1, _alpha(color, strength))
+        p.fillPath(path, fill)
 
-    def _draw_orbs(self, p, pill) -> None:
-        orbs = (
-            (55, 0.0, self.primary),
-            (155, 1.8, self.secondary),
-            (115, 2.7, QColor("#34d399")),
-        )
-        for x, delay, color in orbs:
-            travel = 0.5 - 0.5 * math.cos(math.pi * (self.clock + delay) / 3.6)
-            p.save()
-            p.translate(pill.left() + x + 150 * travel, pill.top() + 78)
-            p.scale(1.0, 56 / 110)
-            gradient = QRadialGradient(QPointF(0, 0), 55)
-            gradient.setColorAt(0, _alpha(color, self.orb_mix))
-            gradient.setColorAt(1, _alpha(color, 0))
-            p.setPen(Qt.NoPen)
-            p.setBrush(gradient)
-            p.drawEllipse(QPointF(0, 0), 55, 55)
-            p.restore()
+    def _draw_orbs(self, p, pill):
+        for i, color in enumerate((self.primary, self.secondary, QColor("#34d399"))):
+            phase = self.clock * (1.35 + i * .23) + 2.1 * i
+            x = pill.center().x() + 48 * math.sin(phase)
+            radius = 40 + 6 * math.cos(phase * 1.4)
+            center = QPointF(x, pill.bottom() + 7 + 4 * math.cos(phase))
+            glow = QRadialGradient(center, radius)
+            glow.setColorAt(0, _alpha(color, self.orb_mix * (.73 + .2 * math.sin(phase))))
+            glow.setColorAt(1, _alpha(color, 0))
+            p.fillRect(pill, glow)
 
-    def _draw_text(self, p, pill) -> None:
+    def _draw_text(self, p, pill, label, clipboard):
         font = QFont("Segoe UI")
         font.setPixelSize(15)
         font.setWeight(QFont.DemiBold)
         p.setFont(font)
         box = QRectF(pill.left() + 24, pill.top() + 10, PILL_W - 48, 26)
-        if self.show_clipboard:
+        if clipboard:
             # Center the icon and label together, reserving 14 px plus a 6 px gap.
             box.setLeft(box.left() + 20)
-        text = p.fontMetrics().elidedText(self.text, Qt.ElideRight, int(box.width()))
+        text = p.fontMetrics().elidedText(label, Qt.ElideRight, int(box.width()))
         p.setPen(QColor(0, 0, 0, 160))
         p.drawText(box.translated(0, 1), Qt.AlignCenter, text)
         p.setPen(QColor("#f8fafc"))
         p.drawText(box, Qt.AlignCenter, text)
-        if self.show_clipboard:
+        if clipboard:
             p.save()
             left = box.center().x() - p.fontMetrics().horizontalAdvance(text) / 2
             p.translate(round(left) - 20, box.center().y() - 8)
@@ -282,6 +338,10 @@ class SpotlightHUD(QWidget):
 
         signal.signal(signal.SIGINT, _handle_sigint)
         try:
+            # Let Python handle console Ctrl+C even while the animation timer sleeps.
+            heartbeat = QTimer(self)
+            heartbeat.timeout.connect(lambda: None)
+            heartbeat.start(250)
             self.app.exec()
         finally:
             signal.signal(signal.SIGINT, prev_handler)

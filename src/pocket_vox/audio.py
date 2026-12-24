@@ -26,10 +26,35 @@ def beep(freq: int, duration_ms: int, enabled: bool = True) -> None:
         pass
 
 
+class AudioMeter:
+    """Callbacks publish existing buffers. Only the UI computes amplitude."""
+
+    def __init__(self) -> None:
+        self.mic = b""
+        self.output: np.ndarray | None = None
+
+    def level(self, mode: str) -> float:
+        if mode == "REC" and self.mic:
+            samples = np.frombuffer(self.mic, dtype=np.int16)
+            scale = 32768.0
+        elif mode == "SPEAKING" and self.output is not None:
+            samples = self.output
+            scale = 1.0
+        else:
+            return 0.0
+        if samples is None or not samples.size:
+            return 0.0
+        # Sample at most 128 values and convert before squaring PCM16.
+        values = samples[::(samples.size + 127) // 128].astype(np.float32, copy=False)
+        rms = (float(values @ values) / values.size) ** 0.5 / scale
+        return min(1.0, max(0.0, (rms - 0.003) * 6.0) ** 0.6)
+
+
 def play_response(
     audio_q: queue.Queue[tuple[np.ndarray, int] | None],
     cancel: threading.Event,
     on_start: Callable[[float], None],
+    meter: AudioMeter | None = None,
 ) -> None:
     """Keep one mono output stream open across all chunks of a response."""
     first = audio_q.get()
@@ -53,6 +78,8 @@ def play_response(
                     try:
                         item = audio_q.get_nowait()
                     except queue.Empty:
+                        if meter is not None and not pos:
+                            meter.output = None
                         return
                     if item is None:
                         raise sd.CallbackStop
@@ -67,6 +94,8 @@ def play_response(
                     started = True
                 count = min(frames - pos, len(samples) - offset)
                 out[pos:pos + count, 0] = samples[offset:offset + count]
+                if meter is not None:
+                    meter.output = samples[offset:offset + count]
                 pos += count
                 offset += count
         except sd.CallbackStop:
@@ -85,6 +114,8 @@ def play_response(
         if errors:
             raise errors[0]
     finally:
+        if meter is not None:
+            meter.output = None
         stream.close()
 
 

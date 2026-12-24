@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import queue
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -11,7 +10,7 @@ import requests
 
 from pocket_vox.config import AppConfig, load_config
 from pocket_vox.controller import VoiceDoubtAssistant
-from pocket_vox.hud import SpotlightHUD
+from pocket_vox.hud import HUDQueue, SpotlightHUD
 from pocket_vox.providers import ASRClient, KokoroTTS, LLMClient
 from pocket_vox.services import ServerManager, ServiceStartupError
 
@@ -70,7 +69,7 @@ def main() -> None:
             print(f"\n[error] {exc}", file=sys.stderr)
             raise SystemExit(1) from None
 
-        ui_queue: queue.Queue[tuple[str, str | None]] = queue.Queue()
+        ui_queue = HUDQueue()
         assistant = VoiceDoubtAssistant(
             config=cfg,
             tts=tts,
@@ -79,7 +78,10 @@ def main() -> None:
             ui_queue=ui_queue,
         )
         try:
-            hud = SpotlightHUD(ui_queue, on_interrupt=assistant.stop)
+            hud = SpotlightHUD(
+                ui_queue, on_interrupt=assistant.stop,
+                audio_level=lambda mode: assistant.meter.level(mode),
+            )
             threading.Thread(target=assistant.run_listener_loop, daemon=True).start()
             hud.run()
         finally:

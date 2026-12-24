@@ -10,7 +10,7 @@ from collections import deque
 import pyperclip
 from pynput import keyboard
 
-from pocket_vox.audio import AudioRecorder, beep
+from pocket_vox.audio import AudioMeter, AudioRecorder, beep
 from pocket_vox.config import AppConfig
 from pocket_vox.pipeline import SpeechError, respond_pipelined
 from pocket_vox.providers import ASRClient, KokoroTTS, LLMClient, RealtimeASRSession
@@ -45,6 +45,7 @@ class VoiceDoubtAssistant:
         self.ui_queue = ui_queue
         self.toggle_key = parse_toggle_key(config.assistant.toggle_key)
 
+        self.meter = AudioMeter()
         self._shifts = set()
         self._toggle_down = False
         self._with_clipboard = False
@@ -112,7 +113,14 @@ class VoiceDoubtAssistant:
                     self._set_hud("ERROR", "ASR offline")
                     return
                 try:
-                    self.recorder.start(on_chunk=self.asr_session.send_audio)
+                    meter = self.meter = AudioMeter()
+                    send = self.asr_session.send_audio
+
+                    def record(chunk: bytes) -> None:
+                        meter.mic = chunk
+                        send(chunk)
+
+                    self.recorder.start(on_chunk=record)
                 except Exception as exc:
                     self._abort_asr()
                     self._set_hud("ERROR", "Mic failed")
@@ -187,6 +195,7 @@ class VoiceDoubtAssistant:
                     error = "No speech"
                     return
                 history = tuple(self.history)
+                meter = self.meter
                 self._set_hud("THINKING", "Thinking...")
 
             stage = "LLM"
@@ -204,6 +213,7 @@ class VoiceDoubtAssistant:
                 first_sent_clause_min_words=self.config.assistant.first_sent_clause_min_words,
                 on_speaking=speaking,
                 end_pad_ms=self.config.tts.end_pad_ms,
+                meter=meter,
                 synthesis_lock=self.synthesis_lock,
             )
             with self.lock:
