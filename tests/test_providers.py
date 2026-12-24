@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +60,33 @@ class TestRealtimeASR(unittest.TestCase):
             "wss://asr.example.com/v1/audio/transcriptions/realtime?model=nemotron-3.5",
         )
 
+    def test_transcript_ready_before_socket_close(self) -> None:
+        committed = threading.Event()
+        release_close = threading.Event()
+        ws = MagicMock()
+        ws.__enter__.return_value = ws
+        ws.send.side_effect = lambda data: committed.set()
+        ws.__exit__.side_effect = lambda *args: release_close.wait(3)
+
+        def messages():
+            if committed.wait(1):
+                yield json.dumps({"type": "transcription.completed", "text": "ready"})
+
+        ws.__iter__.return_value = messages()
+        with patch("pocket_vox.providers.ws_connect", return_value=ws):
+            session = RealtimeASRSession("ws://localhost", timeout_s=2)
+            result = []
+            caller = threading.Thread(target=lambda: result.append(session.finish()[0]))
+            caller.start()
+            try:
+                caller.join(1)
+                self.assertEqual(result, ["ready"])
+                self.assertTrue(session._worker.is_alive())
+            finally:
+                release_close.set()
+                session._worker.join(2)
+                caller.join(2)
+
     def test_session_streams_chunks_and_commits(self) -> None:
         sent_messages: list[bytes | str] = []
         fake_ws = MagicMock()
@@ -87,6 +115,7 @@ class TestRealtimeASR(unittest.TestCase):
             session = RealtimeASRSession("ws://127.0.0.1:8001/v1/audio/transcriptions/realtime")
             session.send_audio(b"\x01\x02\x03\x04")
             transcript, latency_ms = session.finish()
+            session._worker.join(timeout=2)  # inspect sends after background cleanup
 
         self.assertEqual(transcript, "hello world")
         self.assertGreaterEqual(latency_ms, 0.0)
@@ -97,7 +126,7 @@ class TestRealtimeASR(unittest.TestCase):
 
 
 class TestKokoroPadding(unittest.TestCase):
-    def test_synthesize_appends_trailing_silence(self) -> None:
+    def test_synthesize_leaves_padding_to_pipeline(self) -> None:
         from pocket_vox.config import TTSConfig
         from pocket_vox.providers import KokoroTTS
         import numpy as np
@@ -109,9 +138,7 @@ class TestKokoroPadding(unittest.TestCase):
 
         audio, sr = tts.synthesize("hi")
         self.assertEqual(sr, 24000)
-        expected_pad = int(24000 * 200 / 1000)
-        self.assertEqual(len(audio), 100 + expected_pad)
-        self.assertTrue(np.all(audio[100:] == 0.0))
+        self.assertEqual(len(audio), 100)
 
 
 if __name__ == "__main__":

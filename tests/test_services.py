@@ -19,7 +19,8 @@ class TestServerManager(unittest.TestCase):
             patch("pocket_vox.services._is_port_open", return_value=True),
             patch("pocket_vox.services.subprocess.Popen") as mock_popen,
         ):
-            mgr.ensure_running()
+            mgr.ensure_asr()
+            mgr.ensure_llm()
         mock_popen.assert_not_called()
 
     def test_graceful_error_when_nemo_not_installed(self) -> None:
@@ -30,7 +31,7 @@ class TestServerManager(unittest.TestCase):
             patch("pocket_vox.services._resolve_executable", return_value=None),
         ):
             with self.assertRaises(ServiceStartupError) as ctx:
-                mgr.ensure_running()
+                mgr.ensure_asr()
         self.assertIn("nemo-speech", str(ctx.exception))
         self.assertIn("not found", str(ctx.exception))
 
@@ -38,14 +39,14 @@ class TestServerManager(unittest.TestCase):
         cfg = AppConfig()
         mgr = ServerManager(cfg)
         with (
-            patch("pocket_vox.services._is_port_open", side_effect=[True, False]),
+            patch("pocket_vox.services._is_port_open", return_value=False),
             patch(
                 "pocket_vox.services._resolve_executable",
                 return_value="C:/llama/llama-server.exe",
             ),
         ):
             with self.assertRaises(ServiceStartupError) as ctx:
-                mgr.ensure_running()
+                mgr.ensure_llm()
         self.assertIn("llama_model_path", str(ctx.exception))
 
     def test_spawns_and_stops_servers(self) -> None:
@@ -75,7 +76,8 @@ class TestServerManager(unittest.TestCase):
                 patch("pocket_vox.services.requests.get") as mock_get,
             ):
                 mock_get.return_value.status_code = 200
-                mgr.ensure_running()
+                mgr.ensure_asr()
+                mgr.ensure_llm()
 
             self.assertEqual(mock_popen.call_count, 2)
             nemo_cmd = mock_popen.call_args_list[0].args[0]

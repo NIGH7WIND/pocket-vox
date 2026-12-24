@@ -8,6 +8,23 @@ from pocket_vox.pipeline import extract_ready_chunks
 
 
 class TestPipelineChunking(unittest.TestCase):
+    def test_skips_tiny_opening_clause(self):
+        text = "Yes, the first useful phrase has enough words, then more"
+        ready, tail, emitted = extract_ready_chunks(text, False)
+        self.assertEqual(ready, ["Yes, the first useful phrase has enough words,"])
+        self.assertEqual(tail, "then more")
+        self.assertTrue(emitted)
+        self.assertEqual(extract_ready_chunks("Yes, " + "word " * 8, False)[0], [])
+
+    def test_long_text_keeps_partial_word_and_prefers_conjunction(self):
+        text = "word " * 11 + "but " + "word " * 4 + "part"
+        ready, tail, _ = extract_ready_chunks(text, False)
+        self.assertEqual(ready, [("word " * 11).strip()])
+        self.assertEqual(tail, "but " + "word " * 4 + "part")
+        ready, tail, _ = extract_ready_chunks("word " * 40 + "part", True)
+        self.assertEqual(len(ready[0].split()), 40)
+        self.assertEqual(tail, "part")
+
     def test_sentence_boundary_splits_multiple(self) -> None:
         ready, rem, emitted = extract_ready_chunks(
             "Hello world. How are you? Still typing",

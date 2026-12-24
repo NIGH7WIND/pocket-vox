@@ -19,7 +19,7 @@ voices_path = "models/voices-v1.0.bin"
 voice = "af_heart"
 speed = 1.2
 device = "auto" # "auto", "cuda", or "cpu"
-end_pad_ms = 180 # Trailing silence (ms) so speech endings don't clip
+end_pad_ms = 180 # Final response silence (ms) so speech endings don't clip
 
 [audio]
 sample_rate = 16000
@@ -30,8 +30,8 @@ beep_enabled = true
 [assistant]
 toggle_key = "caps_lock"
 max_history_turns = 6
-first_sent_clause_min_words = 14
-include_clipboard_on_doubt = true
+first_sent_clause_min_words = 7
+include_clipboard_on_doubt = true # Allow Shift + toggle to request clipboard context
 clipboard_max_chars = 1500
 
 [services]

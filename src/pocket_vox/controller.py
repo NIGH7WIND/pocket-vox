@@ -7,13 +7,12 @@ import threading
 import time
 from collections import deque
 
-import numpy as np
 import pyperclip
 from pynput import keyboard
 
-from pocket_vox.audio import AudioRecorder, beep, stop_playback
+from pocket_vox.audio import AudioRecorder, beep
 from pocket_vox.config import AppConfig
-from pocket_vox.pipeline import respond_pipelined
+from pocket_vox.pipeline import SpeechError, respond_pipelined
 from pocket_vox.providers import ASRClient, KokoroTTS, LLMClient, RealtimeASRSession
 
 
@@ -46,7 +45,11 @@ class VoiceDoubtAssistant:
         self.ui_queue = ui_queue
         self.toggle_key = parse_toggle_key(config.assistant.toggle_key)
 
+        self._shifts = set()
+        self._toggle_down = False
+        self._with_clipboard = False
         self.lock = threading.Lock()
+        self.synthesis_lock = threading.Lock()
         self.recording = False
         self.busy = False
         self.stopped = False
@@ -68,57 +71,77 @@ class VoiceDoubtAssistant:
             self.ui_queue.put(("STATUS", text))
 
     def on_press(self, key) -> None:
-        if key != self.toggle_key or self.stopped:
+        if key in (keyboard.Key.shift, keyboard.Key.shift_l, keyboard.Key.shift_r):
+            self._shifts.add(key)
             return
-
-        frames: list[np.ndarray] = []
-        asr_session: RealtimeASRSession | None = None
-        start_asr = False
+        if key != self.toggle_key or self.stopped or self._toggle_down:
+            return
+        self._toggle_down = True
+        pressed_at = time.perf_counter()
 
         with self.lock:
+            if self.stopped:
+                return
             if self.recording:
                 self.recording = False
-                frames = self.recorder.stop()
+                try:
+                    total_samples = self.recorder.stop()
+                except Exception as exc:
+                    print(f"[error] Failed to stop microphone: {exc}")
+                    self._abort_asr()
+                    self._set_hud("ERROR", "Mic failed")
+                    return
                 asr_session = self.asr_session
-                self.asr_session = None
                 self.busy = True
-                start_asr = True
+                cancel_event = self.cancel_event
+                with_clipboard = self._with_clipboard
+                self._set_hud("ASR", "Transcribing...")
             elif self.busy:
-                print("\n[barge-in] Stopping current response...")
                 self.cancel_event.set()
-                if self.asr_session is not None:
-                    self.asr_session.abort()
-                    self.asr_session = None
-                stop_playback()
+                self.busy = False
+                self._abort_asr()
                 self._set_hud("IDLE")
                 return
             else:
                 self.cancel_event = threading.Event()
+                self._with_clipboard = bool(self._shifts) and self.config.assistant.include_clipboard_on_doubt
+                try:
+                    self.asr_session = self.asr.start_session()
+                except Exception as exc:
+                    print(f"[error] ASR unavailable: {exc}")
+                    self._set_hud("ERROR", "ASR offline")
+                    return
+                try:
+                    self.recorder.start(on_chunk=self.asr_session.send_audio)
+                except Exception as exc:
+                    self._abort_asr()
+                    self._set_hud("ERROR", "Mic failed")
+                    print(f"[error] Microphone unavailable: {exc}")
+                    return
                 self.recording = True
-                asr_session = self.asr.start_session()
-                self.asr_session = asr_session
-                self.recorder.start(on_chunk=asr_session.send_audio)
                 beep(880, 70, enabled=self.config.audio.beep_enabled)
-                self._set_hud("REC", "Listening")
-                print(
-                    f"\n[REC] Listening... (press {self.config.assistant.toggle_key} again to send)"
-                )
+                self._set_hud("REC_CLIPBOARD" if self._with_clipboard else "REC")
                 return
 
-        if start_asr:
-            beep(580, 70, enabled=self.config.audio.beep_enabled)
-            self._set_hud("ASR", "Transcribing...")
-            threading.Thread(
-                target=self._process_turn,
-                args=(frames, asr_session, self.cancel_event),
-                daemon=True,
-            ).start()
+        beep(580, 70, enabled=self.config.audio.beep_enabled)
+        threading.Thread(
+            target=self._process_turn,
+            args=(total_samples, asr_session, cancel_event, pressed_at, with_clipboard),
+            daemon=True,
+        ).start()
+
+    def _abort_asr(self) -> None:
+        session, self.asr_session = self.asr_session, None
+        if session is not None:
+            threading.Thread(target=session.abort, daemon=True).start()
 
     def on_release(self, key) -> None:
-        return
+        self._shifts.discard(key)
+        if key == self.toggle_key:
+            self._toggle_down = False
 
-    def _build_question(self, transcript: str) -> str:
-        if not self.config.assistant.include_clipboard_on_doubt:
+    def _build_question(self, transcript: str, with_clipboard: bool) -> str:
+        if not with_clipboard:
             return transcript
         try:
             clip = pyperclip.paste().strip()
@@ -130,67 +153,90 @@ class VoiceDoubtAssistant:
 
     def _process_turn(
         self,
-        frames: list[np.ndarray],
+        total_samples: int,
         asr_session: RealtimeASRSession | None,
         cancel_event: threading.Event,
+        t_turn_start: float,
+        with_clipboard: bool,
     ) -> None:
+        # Every recording gets a unique event. Only its owner may publish state.
+        def current() -> bool:
+            return self.cancel_event is cancel_event and self.busy and not self.stopped
+
+        def speaking() -> None:
+            with self.lock:
+                if current() and not cancel_event.is_set():
+                    self._set_hud("SPEAKING")
+
+        error = None
+        stage = "ASR"
         try:
-            if not frames or asr_session is None or cancel_event.is_set():
-                if asr_session is not None:
-                    asr_session.abort()
-                print("[warn] No audio captured.")
+            if cancel_event.is_set():
+                return
+            minimum = self.config.audio.sample_rate * self.config.audio.min_record_seconds
+            if not total_samples or total_samples < minimum or asr_session is None:
+                error = "Too short" if total_samples else "No audio"
                 return
 
-            total_samples = sum(len(f) for f in frames)
-            min_samples = int(
-                self.config.audio.sample_rate * self.config.audio.min_record_seconds
-            )
-            if total_samples < min_samples:
-                asr_session.abort()
-                print("[warn] Clip too short.")
-                return
-
-            self._set_hud("ASR", "Transcribing...")
-            t_turn_start = time.perf_counter()
             transcript, asr_ms = asr_session.finish()
-            if not transcript or cancel_event.is_set():
-                print("[warn] Empty transcript.")
+            with self.lock:
+                if not current():
+                    return
+                self.asr_session = None
+                if not transcript:
+                    error = "No speech"
+                    return
+                history = tuple(self.history)
+                self._set_hud("THINKING", "Thinking...")
+
+            stage = "LLM"
+            question = self._build_question(transcript, with_clipboard)
+            if cancel_event.is_set():
                 return
-
-            question = self._build_question(transcript)
             print(f"You: {transcript}")
-            self._set_hud("THINKING", "Thinking...")
-
             res = respond_pipelined(
                 tts=self.tts,
                 llm=self.llm,
-                history=self.history,
+                history=history,
                 question=question,
                 t_turn_start=t_turn_start,
                 cancel_event=cancel_event,
                 first_sent_clause_min_words=self.config.assistant.first_sent_clause_min_words,
-                ui_queue=self.ui_queue,
+                on_speaking=speaking,
+                end_pad_ms=self.config.tts.end_pad_ms,
+                synthesis_lock=self.synthesis_lock,
             )
-            if res is None or cancel_event.is_set():
-                return
-
-            self.history.append((transcript, res.answer))
+            with self.lock:
+                if not current() or cancel_event.is_set():
+                    return
+                if res is None:
+                    error = "No answer"
+                    return
+                self.history.append((transcript, res.answer))
             print(f"Bot: {res.answer}")
             print(
-                f"[latency] ASR={asr_ms:.0f}ms | LLM TTFT={res.llm_ttft_ms:.0f}ms | "
+                f"[latency] ASR finish={asr_ms:.0f}ms | LLM TTFT={res.llm_ttft_ms:.0f}ms | "
                 f"LLM 1st-chunk={res.llm_1st_chunk_ms:.0f}ms | "
+                f"LLM total={res.llm_total_ms:.0f}ms | "
                 f"TTS chunk1={res.chunk1_synth_ms:.0f}ms | "
-                f"E2E playback start={res.playback_start_ms:.0f}ms "
+                f"Submit to estimated DAC={res.playback_start_ms:.0f}ms "
                 f"({res.chunks} chunks)"
             )
+        except SpeechError as exc:
+            print(f"[error] Speech: {exc}")
+            error = "Audio failed"
         except Exception as exc:
-            print(f"[error] {exc}")
+            print(f"[error] {stage}: {exc}")
+            error = f"{stage} failed"
         finally:
             with self.lock:
-                self.busy = False
-                still_recording = self.recording
-            if not still_recording:
-                self._set_hud("IDLE")
+                if current():
+                    self.busy = False
+                    self._abort_asr()
+                    if error:
+                        self._set_hud("ERROR", error)
+                    else:
+                        self._set_hud("IDLE")
 
     def run_listener_loop(self) -> None:
         print(
@@ -202,8 +248,7 @@ class VoiceDoubtAssistant:
         ) as listener:
             self.listener = listener
             try:
-                while not self.stop_event.is_set():
-                    time.sleep(0.2)
+                self.stop_event.wait()
             finally:
                 listener.stop()
                 self.listener = None
@@ -222,7 +267,6 @@ class VoiceDoubtAssistant:
 
         if asr_session is not None:
             asr_session.abort()
-        stop_playback()
         if self.listener is not None:
             try:
                 self.listener.stop()

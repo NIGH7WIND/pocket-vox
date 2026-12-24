@@ -6,12 +6,12 @@ import queue
 import re
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from pocket_vox.audio import play_audio_interruptible, stop_playback
+from pocket_vox.audio import play_response
 from pocket_vox.providers import KokoroTTS, LLMClient
 
 CLAUSE_BREAK_RE = re.compile(r"[,;:]\s+")
@@ -32,39 +32,41 @@ class TurnMetrics:
 def extract_ready_chunks(
     buffer: str,
     emitted_first_chunk: bool,
-    min_words: int = 14,
+    min_words: int = 7,
 ) -> tuple[list[str], str, bool]:
     """Split buffered LLM text into TTS-ready sentence or early clause chunks."""
     ready: list[str] = []
 
-    while True:
-        match = SENTENCE_BREAK_RE.search(buffer)
-        if not match:
+    while buffer:
+        limit = 40 if emitted_first_chunk else max(16, min_words)
+        words = list(re.finditer(r"\S+\s+", buffer))
+        sentence = SENTENCE_BREAK_RE.search(buffer)
+        boundary = sentence.end() if sentence else None
+        if len(words) >= limit and (boundary is None or boundary > words[limit - 1].end()):
+            boundary = words[limit - 1].end()
+            # Prefer breaking before a conjunction over cutting a phrase in two.
+            for i in range(limit - 1, max(limit // 2, min_words) - 1, -1):
+                if words[i].group().strip().lower() in {"and", "but", "because", "which", "while", "so"}:
+                    boundary = words[i].start()
+                    break
+        if not emitted_first_chunk:
+            for clause in CLAUSE_BREAK_RE.finditer(buffer):
+                if boundary is not None and clause.end() >= boundary:
+                    break
+                if len(buffer[:clause.end()].split()) >= min_words:
+                    boundary = clause.end()
+                    break
+        if boundary is None:
             break
-        chunk = buffer[: match.end()].strip()
-        buffer = buffer[match.end() :]
-        if chunk:
-            ready.append(chunk)
-            emitted_first_chunk = True
-
-    if not emitted_first_chunk and len(buffer.split()) >= min_words:
-        match = CLAUSE_BREAK_RE.search(buffer)
-        if match:
-            chunk = buffer[: match.end()].strip()
-            buffer = buffer[match.end() :]
-            if chunk:
-                ready.append(chunk)
-                emitted_first_chunk = True
+        ready.append(buffer[:boundary].strip())
+        buffer = buffer[boundary:]
+        emitted_first_chunk = True
 
     return ready, buffer, emitted_first_chunk
 
 
-def _drain_queue(q: queue.Queue) -> None:
-    while not q.empty():
-        try:
-            q.get_nowait()
-        except queue.Empty:
-            break
+class SpeechError(RuntimeError):
+    """Speech synthesis or output failed."""
 
 
 def respond_pipelined(
@@ -74,8 +76,10 @@ def respond_pipelined(
     question: str,
     t_turn_start: float,
     cancel_event: threading.Event,
-    first_sent_clause_min_words: int = 14,
-    ui_queue: queue.Queue[tuple[str, str | None]] | None = None,
+    first_sent_clause_min_words: int = 7,
+    on_speaking: Callable[[], None] | None = None,
+    end_pad_ms: int = 0,
+    synthesis_lock: threading.Lock | None = None,
 ) -> TurnMetrics | None:
     """Stream LLM tokens, synthesize chunks with Kokoro, and play them with barge-in."""
     text_q: queue.Queue[str | None] = queue.Queue()
@@ -84,15 +88,24 @@ def respond_pipelined(
     metrics = {"chunk1_synth_ms": 0.0, "playback_start_ms": 0.0, "chunks": 0}
     errors: list[BaseException] = []
 
+    synthesis_lock = synthesis_lock or threading.Lock()
+
     def tts_worker() -> None:
         first_chunk = True
         try:
             while not cancel_event.is_set():
                 item = text_q.get()
-                if item is None or cancel_event.is_set():
+                if item is None:
+                    if not first_chunk and not cancel_event.is_set() and end_pad_ms > 0:
+                        audio_q.put((np.zeros(sr * end_pad_ms // 1000, dtype=np.float32), sr))
+                    break
+                if cancel_event.is_set():
                     break
                 t0 = time.perf_counter()
-                samples, sr = tts.synthesize(item)
+                with synthesis_lock:
+                    if cancel_event.is_set():
+                        break
+                    samples, sr = tts.synthesize(item)
                 if cancel_event.is_set():
                     break
                 synth_ms = (time.perf_counter() - t0) * 1000.0
@@ -103,30 +116,21 @@ def respond_pipelined(
                 audio_q.put((samples, sr))
         except BaseException as exc:
             errors.append(exc)
+            cancel_event.set()
         finally:
-            _drain_queue(text_q)
             audio_q.put(None)
 
+    def playback_started(when: float) -> None:
+        metrics["playback_start_ms"] = (when - t_turn_start) * 1000.0
+        if on_speaking and not cancel_event.is_set():
+            on_speaking()
+
     def player_worker() -> None:
-        first_play = True
         try:
-            while not cancel_event.is_set():
-                item = audio_q.get()
-                if item is None or cancel_event.is_set():
-                    break
-                samples, sr = item
-                if first_play:
-                    metrics["playback_start_ms"] = (time.perf_counter() - t_turn_start) * 1000.0
-                    first_play = False
-                    if ui_queue is not None and not cancel_event.is_set():
-                        ui_queue.put(("MODE", "SPEAKING"))
-                play_audio_interruptible(samples, sr, cancel_event)
+            play_response(audio_q, cancel_event, playback_started)
         except BaseException as exc:
             errors.append(exc)
-        finally:
-            if cancel_event.is_set():
-                stop_playback()
-            _drain_queue(audio_q)
+            cancel_event.set()
 
     t_tts = threading.Thread(target=tts_worker, daemon=True)
     t_play = threading.Thread(target=player_worker, daemon=True)
@@ -157,25 +161,28 @@ def respond_pipelined(
                     first_chunk_ready_ms = now_ms
                 text_q.put(chunk)
 
+        llm_total_ms = (time.perf_counter() - t_llm_start) * 1000.0
         if not cancel_event.is_set():
             tail = buffer.strip()
             if tail:
                 if first_chunk_ready_ms is None:
                     first_chunk_ready_ms = (time.perf_counter() - t_llm_start) * 1000.0
                 text_q.put(tail)
+    except Exception:
+        cancel_event.set()
+        raise
     finally:
         text_q.put(None)
         t_tts.join()
         t_play.join()
 
     if errors:
-        raise errors[0]
+        raise SpeechError(str(errors[0])) from errors[0]
 
     answer = "".join(answer_parts).strip()
     if not answer:
         return None
 
-    llm_total_ms = (time.perf_counter() - t_llm_start) * 1000.0
     return TurnMetrics(
         answer=answer,
         llm_ttft_ms=ttft_ms if ttft_ms is not None else llm_total_ms,

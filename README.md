@@ -21,7 +21,7 @@ flowchart LR
 - **Zero-Friction Setup**:
   - Automatically downloads Kokoro v1.0 assets (`kokoro-v1.0.onnx` & `voices-v1.0.bin`) into `models/` on first launch.
   - Automatically starts `nemo-speech` and `llama-server` if they aren't already running (or reuses existing instances).
-- **Clipboard Context Hook**: Automatically attaches short clipboard text (up to 1,500 characters) as context for your question.
+- **Clipboard Context Hook**: Hold Shift when starting a recording to include clipboard text. Ordinary turns never read the clipboard.
 - **Floating PySide6 HUD**: Always-on-top, click-through animated pill (`SpotlightHUD`) showing `Listening`, `Transcribing`, `Thinking`, and `Speaking` states.
 
 ---
@@ -81,8 +81,11 @@ On first launch, Kokoro v1.0 model files (~350 MB total) are downloaded automati
 | Press **`CapsLock`** (idle) | Starts recording (`Listening` HUD + high beep) |
 | Press **`CapsLock`** (recording) | Commits audio stream, transcribes, and streams spoken answer (`Transcribing` → `Thinking` → `Speaking`) |
 | Press **`CapsLock`** (thinking / speaking) | **Barge-in**: immediately cancels LLM/TTS/playback and hides HUD |
-| Copy text before speaking | Clipboard text (≤ 1,500 chars) is automatically included as context |
+| **Shift + CapsLock** (idle) | Request clipboard context. Submit normally. The clipboard is read after transcription and skipped if over the configured limit. |
 | Press **`Ctrl+C`** in terminal | Gracefully stops the assistant and any auto-started servers |
+An interruption frees the hotkey immediately. Press again to record while the previous request finishes cancelling. Errors appear in the HUD for two seconds and clear when you start another recording.
+
+Speech starts at a sentence boundary or a clause with at least seven words by default (`assistant.first_sent_clause_min_words`). For long passages the first chunk falls back to 16 complete words or an earlier conjunction. Later chunks favor sentences up to 40 words. The player adds `tts.end_pad_ms` of silence once at the end of the response.
 
 ---
 
@@ -103,7 +106,7 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 | `tts.device` | `TTS_DEVICE` | `auto` | `auto`, `cuda`, or `cpu` |
 | `audio.beep_enabled` | `BEEP_ENABLED` | `true` | Enable start/stop feedback beeps |
 | `assistant.toggle_key` | `TOGGLE_KEY` | `caps_lock` | Global push-to-talk key |
-| `assistant.include_clipboard_on_doubt` | `INCLUDE_CLIPBOARD_ON_DOUBT` | `true` | Attach clipboard as context |
+| `assistant.include_clipboard_on_doubt` | `INCLUDE_CLIPBOARD_ON_DOUBT` | `true` | Enable Shift + toggle clipboard shortcut |
 | `services.auto_start` | `AUTO_START_SERVICES` | `true` | Auto-start ASR/LLM if not running |
 | `services.llama_bin` | `LLAMA_BIN` | `llama-server` | Path or command for `llama-server` |
 | `services.llama_model_path` | `LLAMA_MODEL_PATH` | `""` | Path to local `.gguf` model |
@@ -118,7 +121,7 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 With the default setup (`gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf`, Nemotron ASR on CPU, Kokoro TTS on GPU):
 
 - **Peak VRAM usage**: ~2,400 MiB
-- **Observed turn latency** (~1.2s end-to-end from commit to first audio playback):
+- **Historical turn latency (before timing corrections)** (~1.2s end-to-end from commit to first audio playback):
 
 ```text
 [latency] ASR=208ms | LLM TTFT=411ms | LLM 1st-chunk=563ms | TTS chunk1=488ms | E2E playback start=1261ms (2 chunks)

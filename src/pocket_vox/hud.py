@@ -36,6 +36,7 @@ class SpotlightHUD(QWidget):
 
     # mode: (primary, secondary, seconds per wave cycle, default text)
     MODES = {
+        "ERROR": ("#fb923c", "#ef4444", 2.0, "Try again"),
         "REC": ("#38bdf8", "#2563eb", 1.6, "Listening"),
         "ASR": ("#a855f7", "#7c3aed", 0.8, "Transcribing"),
         "THINKING": ("#2dd4bf", "#38bdf8", 2.6, "Thinking"),
@@ -65,6 +66,8 @@ class SpotlightHUD(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFixedSize(PILL_W + PAD * 2, PILL_H + PAD * 2)
 
+        self.error_until = 0.0
+        self.show_clipboard = False
         self.mode: str | None = None
         self.text = ""
         self.primary = QColor(self.MODES["REC"][0])
@@ -81,10 +84,6 @@ class SpotlightHUD(QWidget):
         self.timer.start(16)
 
     # ---------- state ----------
-    def withdraw(self) -> None:
-        self.mode = None
-        self.hide()
-
     def request_quit(self) -> None:
         if self._quitting:
             return
@@ -97,7 +96,10 @@ class SpotlightHUD(QWidget):
         if mode is None or mode == "IDLE":
             self.mode = None
             return
-        self.mode = mode
+        self.show_clipboard = mode == "REC_CLIPBOARD"
+        self.mode = mode = "REC" if self.show_clipboard else mode
+        if mode == "ERROR":
+            self.error_until = time.monotonic() + 2.0
         self.text = text or self.MODES.get(mode, self.MODES["REC"])[3]
         if not self.isVisible():
             self._place()
@@ -127,6 +129,8 @@ class SpotlightHUD(QWidget):
                     self.text = payload
 
         now = time.monotonic()
+        if self.mode == "ERROR" and now >= self.error_until:
+            self._set_mode("IDLE")
         dt, self.last = min(now - self.last, 0.05), now
         if not self.isVisible():
             return
@@ -198,7 +202,7 @@ class SpotlightHUD(QWidget):
         p.end()
 
     def _draw_wave(self, p, pill, phase, base, amp, color, opacity, offset) -> None:
-        scale = 0.825 - 0.325 * math.cos(self.beat * 1.0 + offset)
+        scale = 0.825 - 0.325 * math.cos(self.beat + offset)
         floor = PILL_H + 8
         layers = 12
         layer_color = _alpha(color, 1 - (1 - opacity) ** (1 / layers))
@@ -238,11 +242,35 @@ class SpotlightHUD(QWidget):
         font.setWeight(QFont.DemiBold)
         p.setFont(font)
         box = QRectF(pill.left() + 24, pill.top() + 10, PILL_W - 48, 26)
+        if self.show_clipboard:
+            # Center the icon and label together, reserving 14 px plus a 6 px gap.
+            box.setLeft(box.left() + 20)
         text = p.fontMetrics().elidedText(self.text, Qt.ElideRight, int(box.width()))
         p.setPen(QColor(0, 0, 0, 160))
         p.drawText(box.translated(0, 1), Qt.AlignCenter, text)
         p.setPen(QColor("#f8fafc"))
         p.drawText(box, Qt.AlignCenter, text)
+        if self.show_clipboard:
+            p.save()
+            left = box.center().x() - p.fontMetrics().horizontalAdvance(text) / 2
+            p.translate(round(left) - 20, box.center().y() - 8)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor("#f8fafc"), 1.5, Qt.SolidLine, Qt.RoundCap))
+            outline = QPainterPath(QPointF(4, 3))
+            outline.lineTo(3, 3)
+            outline.quadTo(1, 3, 1, 5)
+            outline.lineTo(1, 13)
+            outline.quadTo(1, 15, 3, 15)
+            outline.lineTo(11, 15)
+            outline.quadTo(13, 15, 13, 13)
+            outline.lineTo(13, 5)
+            outline.quadTo(13, 3, 11, 3)
+            outline.lineTo(10, 3)
+            p.drawPath(outline)
+            p.drawRoundedRect(QRectF(4, 1, 6, 4), 1, 1)
+            p.drawLine(5, 8, 9, 8)
+            p.drawLine(5, 11, 8, 11)
+            p.restore()
 
     def run(self) -> None:
         prev_handler = signal.getsignal(signal.SIGINT)

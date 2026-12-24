@@ -125,12 +125,7 @@ class KokoroTTS:
         samples, sample_rate = self._kokoro.create(
             text, voice=self.cfg.voice, speed=self.cfg.speed
         )
-        audio = np.asarray(samples, dtype=np.float32)
-        if self.cfg.end_pad_ms > 0:
-            pad_len = int(sample_rate * self.cfg.end_pad_ms / 1000)
-            if pad_len > 0:
-                audio = np.concatenate([audio, np.zeros(pad_len, dtype=np.float32)])
-        return audio, sample_rate
+        return np.asarray(samples, dtype=np.float32), sample_rate
 
 
 def _build_realtime_ws_url(base_url: str, model: str) -> str:
@@ -235,13 +230,12 @@ class RealtimeASRSession:
             self._done_event.set()
 
     def finish(self) -> tuple[str, float]:
-        """Commit the audio stream and wait for the final transcript + commit latency."""
+        """Commit the audio stream and wait for the final transcript + time from finish request."""
         t0 = time.perf_counter()
         self._send_q.put(None)
         if not self._done_event.wait(timeout=self.timeout_s):
             self.abort()
             raise TimeoutError("Timed out waiting for realtime ASR transcript.")
-        self._worker.join(timeout=2.0)
         if self._error is not None:
             raise self._error
         ms = (time.perf_counter() - t0) * 1000.0

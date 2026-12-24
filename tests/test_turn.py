@@ -1,0 +1,173 @@
+"""Turn behavior without a microphone, GPU, network or keyboard hook."""
+
+import queue
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+import sounddevice as sd
+from pynput import keyboard
+
+from pocket_vox.audio import AudioRecorder, play_response
+from pocket_vox.config import AppConfig
+from pocket_vox.controller import VoiceDoubtAssistant
+from pocket_vox.pipeline import respond_pipelined
+
+
+class TurnTests(unittest.TestCase):
+    @patch("pocket_vox.audio.sd.InputStream")
+    def test_pcm_streamed_and_count_reset(self, stream):
+        recorder = AudioRecorder(16000, 1)
+        sent = []
+        pcm = np.array([[1], [2]], dtype=np.int16)
+        recorder.start(sent.append)
+        callback = stream.call_args.kwargs["callback"]
+        callback(pcm, 2, None, None)
+        callback(pcm, 2, None, None)
+        self.assertEqual(recorder.stop(), 4)
+        self.assertEqual(sent, [pcm.tobytes()] * 2)
+        self.assertEqual(recorder.stop(), 0)
+
+    @patch("pocket_vox.controller.pyperclip.paste", return_value="context")
+    def test_clipboard_is_opt_in_and_repeat_is_ignored(self, paste):
+        cfg = AppConfig()
+        cfg.audio.beep_enabled = False
+        assistant = VoiceDoubtAssistant(cfg, Mock(), Mock(), Mock(), queue.Queue())
+        assistant.recorder = Mock()
+        key = assistant.toggle_key
+        assistant.on_press(key)
+        assistant.on_press(key)
+        assistant.recorder.stop.assert_not_called()
+        self.assertEqual(assistant._build_question("hi", assistant._with_clipboard), "hi")
+        paste.assert_not_called()
+        assistant.on_release(key)
+        with patch("pocket_vox.controller.threading.Thread") as worker:
+            assistant.on_press(key)
+            self.assertFalse(worker.call_args.kwargs["args"][-1])
+            assistant.busy = False
+            assistant.on_release(key)
+            assistant.on_press(keyboard.Key.shift_l)
+            assistant.on_press(key)
+            self.assertEqual(list(assistant.ui_queue.queue)[-1], ("MODE", "REC_CLIPBOARD"))
+            assistant.on_release(keyboard.Key.shift_l)
+            assistant.on_release(key)
+            assistant.on_press(key)
+            enabled = worker.call_args.kwargs["args"][-1]
+            self.assertTrue(enabled)
+            self.assertIn("context", assistant._build_question("hi", enabled))
+
+    @patch("pocket_vox.audio.sd.OutputStream")
+    def test_one_stream_contiguous_chunks_and_dac_estimate(self, output):
+        q = queue.Queue()
+        for values in ([1, 2], [3, 4, 5]):
+            q.put((np.array(values, dtype=np.float32), 24000))
+        q.put(None)
+        blocks = []
+        timing = SimpleNamespace(outputBufferDacTime=10.25, currentTime=10)
+        def start():
+            kwargs = output.call_args.kwargs
+            try:
+                for _ in range(2):
+                    block = np.empty((3, 1))
+                    blocks.append(block)
+                    kwargs["callback"](block, 3, timing, None)
+            except sd.CallbackStop:
+                kwargs["finished_callback"]()
+            else:
+                self.fail("output did not drain")
+        output.return_value.start.side_effect = start
+        notify = Mock()
+        with patch("pocket_vox.audio.time.perf_counter", return_value=2):
+            play_response(q, threading.Event(), notify)
+        notify.assert_called_once_with(2.25)
+        output.assert_called_once()
+        output.return_value.close.assert_called_once()
+        np.testing.assert_array_equal(np.vstack(blocks).ravel(), [1, 2, 3, 4, 5, 0])
+
+    @patch("pocket_vox.audio.sd.OutputStream")
+    def test_cancel_aborts_active_stream(self, output):
+        q = queue.Queue()
+        q.put((np.ones(10), 24000))
+        cancel = threading.Event()
+        def start():
+            kwargs = output.call_args.kwargs
+            cancel.set()
+            with self.assertRaises(sd.CallbackAbort):
+                kwargs["callback"](np.empty((3, 1)), 3, None, None)
+            kwargs["finished_callback"]()
+        output.return_value.start.side_effect = start
+        play_response(q, cancel, self.fail)
+        output.return_value.close.assert_called_once()
+
+    @patch("pocket_vox.pipeline.play_response")
+    @patch("pocket_vox.pipeline.time")
+    def test_llm_total_excludes_playback(self, clock, play):
+        clock.perf_counter.return_value = 1.0
+        def tokens(*args):
+            clock.perf_counter.return_value = 1.25
+            yield "Hello"
+            clock.perf_counter.return_value = 1.5
+        def playback(q, cancel, notify):
+            q.get(timeout=1)
+            notify(2.0)
+            q.get(timeout=1)
+            clock.perf_counter.return_value = 7.0
+        play.side_effect = playback
+        llm = Mock()
+        llm.stream_chat.side_effect = tokens
+        tts = Mock()
+        tts.synthesize.return_value = (np.ones(5), 24000)
+        result = respond_pipelined(tts, llm, [], "hi", 0.5, threading.Event())
+        self.assertEqual(result.llm_ttft_ms, 250)
+        self.assertEqual(result.llm_total_ms, 500)
+        self.assertEqual(result.playback_start_ms, 1500)
+
+    @patch("pocket_vox.pipeline.play_response")
+    def test_padding_once_after_last_chunk(self, play):
+        audio = []
+        def drain(q, cancel, notify):
+            while (item := q.get(timeout=1)) is not None:
+                audio.append(item[0])
+        play.side_effect = drain
+        llm, tts = Mock(), Mock()
+        llm.stream_chat.return_value = ["First. ", "Second."]
+        tts.synthesize.return_value = (np.ones(3), 24000)
+        result = respond_pipelined(tts, llm, [], "hi", 0, threading.Event(), end_pad_ms=180)
+        self.assertEqual(result.chunks, 2)
+        self.assertEqual([len(x) for x in audio], [3, 3, 4320])
+        self.assertFalse(audio[-1].any())
+
+    def assistant(self):
+        cfg = AppConfig()
+        cfg.audio.beep_enabled = False
+        a = VoiceDoubtAssistant(cfg, Mock(), Mock(), Mock(), queue.Queue())
+        a.recorder = Mock()
+        a.busy = True
+        a.asr_session = Mock()
+        a.asr_session.finish.return_value = ("old question", 1)
+        return a
+
+    @patch("pocket_vox.controller.respond_pipelined")
+    def test_late_turn_cannot_publish_after_new_recording(self, pipeline):
+        a = self.assistant()
+        def late(**kwargs):
+            for _ in range(2):
+                a.on_press(a.toggle_key)
+                a.on_release(a.toggle_key)
+            self.assertTrue(a.recording)
+            kwargs["on_speaking"]()
+            return Mock(answer="obsolete")
+        pipeline.side_effect = late
+        a._process_turn(16000, a.asr_session, a.cancel_event, 0, False)
+        self.assertFalse(a.history)
+        self.assertIs(a.asr_session, a.asr.start_session.return_value)
+        self.assertEqual(list(a.ui_queue.queue)[-1], ("MODE", "REC"))
+
+    def test_error_is_not_immediately_hidden(self):
+        a = self.assistant()
+        a.asr_session.finish.side_effect = TimeoutError()
+        a._process_turn(16000, a.asr_session, a.cancel_event, 0, False)
+        self.assertFalse(a.busy)
+        self.assertEqual(list(a.ui_queue.queue), [("MODE", "ERROR"), ("STATUS", "ASR failed")])

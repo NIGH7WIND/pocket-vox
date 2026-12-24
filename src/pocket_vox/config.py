@@ -59,7 +59,7 @@ class AudioConfig:
 class AssistantConfig:
     toggle_key: str = _env_field("caps_lock", "TOGGLE_KEY")
     max_history_turns: int = _env_field(6, "MAX_HISTORY_TURNS")
-    first_sent_clause_min_words: int = _env_field(14, "FIRST_SENT_CLAUSE_MIN_WORDS")
+    first_sent_clause_min_words: int = _env_field(7, "FIRST_SENT_CLAUSE_MIN_WORDS")
     include_clipboard_on_doubt: bool = _env_field(True, "INCLUDE_CLIPBOARD_ON_DOUBT")
     clipboard_max_chars: int = _env_field(1500, "CLIPBOARD_MAX_CHARS")
 

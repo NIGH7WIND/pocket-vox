@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -59,12 +60,22 @@ class ServerManager:
         self.cfg = cfg
         self._procs: list[tuple[str, subprocess.Popen]] = []
 
-    def ensure_running(self) -> None:
-        """Verify ASR and LLM servers are reachable, spawning missing ones if enabled."""
-        self._ensure_asr()
-        self._ensure_llm()
+        self._lock = threading.Lock()
+        self._stopping = threading.Event()
 
-    def _ensure_asr(self) -> None:
+    def check_running(self) -> None:
+        if self._stopping.is_set():
+            raise ServiceStartupError("Startup cancelled")
+
+    def _spawn(self, name: str, cmd: list[str]) -> subprocess.Popen:
+        # Register each child before shutdown can take ownership of the list.
+        with self._lock:
+            self.check_running()
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._procs.append((name, proc))
+            return proc
+
+    def ensure_asr(self) -> None:
         host, port = _parse_host_port(self.cfg.asr.url, 8001)
         if _is_port_open(host, port):
             print(f"[init] ASR already running on {host}:{port}")
@@ -101,13 +112,10 @@ class ServerManager:
             str(self.cfg.services.nemo_threads),
         ]
         print(f"[init] Starting nemo-speech on {host}:{port}...")
-        proc = subprocess.Popen(
-            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        self._procs.append(("nemo-speech", proc))
+        proc = self._spawn("nemo-speech", cmd)
         self._wait_for_port("nemo-speech", proc, host, port)
 
-    def _ensure_llm(self) -> None:
+    def ensure_llm(self) -> None:
         host, port = _parse_host_port(self.cfg.llm.url, 8080)
         if _is_port_open(host, port):
             print(f"[init] LLM already running on {host}:{port}")
@@ -170,10 +178,7 @@ class ServerManager:
             "--no-mmap",
         ]
         print(f"[init] Starting llama-server on {host}:{port}...")
-        proc = subprocess.Popen(
-            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        self._procs.append(("llama-server", proc))
+        proc = self._spawn("llama-server", cmd)
         self._wait_for_port("llama-server", proc, host, port)
         self._wait_for_http_health("llama-server", proc, f"http://{host}:{port}/health")
 
@@ -182,6 +187,7 @@ class ServerManager:
     ) -> None:
         deadline = time.monotonic() + self.cfg.services.startup_timeout_s
         while time.monotonic() < deadline:
+            self.check_running()
             if proc.poll() is not None:
                 raise ServiceStartupError(
                     f"{name} exited early with code {proc.returncode}. "
@@ -189,7 +195,7 @@ class ServerManager:
                 )
             if _is_port_open(host, port):
                 return
-            time.sleep(0.25)
+            self._stopping.wait(0.25)
         raise ServiceStartupError(
             f"Timed out waiting for {name} to listen on {host}:{port}."
         )
@@ -199,6 +205,7 @@ class ServerManager:
     ) -> None:
         deadline = time.monotonic() + self.cfg.services.startup_timeout_s
         while time.monotonic() < deadline:
+            self.check_running()
             if proc.poll() is not None:
                 raise ServiceStartupError(
                     f"{name} exited early with code {proc.returncode} while loading the model."
@@ -209,19 +216,26 @@ class ServerManager:
                     return
             except requests.RequestException:
                 pass
-            time.sleep(0.3)
+            self._stopping.wait(0.3)
         raise ServiceStartupError(
             f"Timed out waiting for {name} health check at {health_url}."
         )
 
     def stop(self) -> None:
         """Terminate any server processes spawned by this manager."""
-        for name, proc in reversed(self._procs):
-            if proc.poll() is None:
+        self._stopping.set()
+        with self._lock:
+            owned, self._procs = self._procs, []
+        for name, proc in reversed(owned):
+            try:
+                if proc.poll() is not None:
+                    continue
                 print(f"[exit] Stopping {name}...")
                 proc.terminate()
                 try:
                     proc.wait(timeout=5.0)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-        self._procs.clear()
+                    proc.wait(timeout=5.0)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                print(f"[warn] Could not stop {name}: {exc}")
