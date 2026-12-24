@@ -10,7 +10,7 @@ import numpy as np
 import sounddevice as sd
 from pynput import keyboard
 
-from pocket_vox.audio import AudioMeter, AudioRecorder, play_response
+from pocket_vox.audio import AudioMeter, AudioRecorder, PlaybackProgress, play_response
 from pocket_vox.config import AppConfig
 from pocket_vox.controller import VoiceDoubtAssistant
 from pocket_vox.pipeline import respond_pipelined
@@ -91,8 +91,13 @@ class TurnTests(unittest.TestCase):
                 self.fail("output did not drain")
         output.return_value.start.side_effect = start
         notify = Mock()
-        with patch("pocket_vox.audio.time.perf_counter", return_value=2):
-            play_response(q, threading.Event(), notify)
+        progress = PlaybackProgress("question")
+        progress.chunks.extend(["First.", "Second.", "Queued."])
+        with patch("pocket_vox.audio.time.perf_counter", side_effect=[2, 2 + 3/24000]):
+            play_response(q, threading.Event(), notify, progress=progress)
+        self.assertEqual(progress.interrupted_turn(2.24)[1], "[Interrupted]")
+        self.assertEqual(progress.interrupted_turn(2.25 + 3/24000)[1], "First. [Interrupted]")
+        self.assertEqual(progress.interrupted_turn(3)[1], "First. Second. [Interrupted]")
         notify.assert_called_once_with(2.25)
         output.assert_called_once()
         output.return_value.close.assert_called_once()
@@ -121,7 +126,7 @@ class TurnTests(unittest.TestCase):
             clock.perf_counter.return_value = 1.25
             yield "Hello"
             clock.perf_counter.return_value = 1.5
-        def playback(q, cancel, notify, meter):
+        def playback(q, cancel, notify, meter, progress):
             q.get(timeout=1)
             notify(2.0)
             q.get(timeout=1)
@@ -139,7 +144,7 @@ class TurnTests(unittest.TestCase):
     @patch("pocket_vox.pipeline.play_response")
     def test_padding_once_after_last_chunk(self, play):
         audio = []
-        def drain(q, cancel, notify, meter):
+        def drain(q, cancel, notify, meter, progress):
             while (item := q.get(timeout=1)) is not None:
                 audio.append(item[0])
         play.side_effect = drain
@@ -173,7 +178,7 @@ class TurnTests(unittest.TestCase):
             return Mock(answer="obsolete")
         pipeline.side_effect = late
         a._process_turn(16000, a.asr_session, a.cancel_event, 0, False)
-        self.assertFalse(a.history)
+        self.assertEqual(list(a.history), [("old question", "[Interrupted]")])
         self.assertIs(a.asr_session, a.asr.start_session.return_value)
         self.assertEqual(list(a.ui_queue.queue)[-1], ("MODE", "REC"))
 

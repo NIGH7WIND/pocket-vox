@@ -26,6 +26,20 @@ def beep(freq: int, duration_ms: int, enabled: bool = True) -> None:
         pass
 
 
+class PlaybackProgress:
+    """One turn, with one ordered text producer and one playback callback."""
+
+    def __init__(self, question: str) -> None:
+        self.question = question
+        self.chunks: list[str] = []
+        self.ends: list[float] = []
+
+    def interrupted_turn(self, when: float) -> tuple[str, str]:
+        # Snapshot before filtering. The callback may be finishing another block.
+        count = sum(end <= when for end in self.ends.copy())
+        return self.question, " ".join([*self.chunks[:count], "[Interrupted]"])
+
+
 class AudioMeter:
     """Callbacks publish existing buffers. Only the UI computes amplitude."""
 
@@ -55,6 +69,7 @@ def play_response(
     cancel: threading.Event,
     on_start: Callable[[float], None],
     meter: AudioMeter | None = None,
+    progress: PlaybackProgress | None = None,
 ) -> None:
     """Keep one mono output stream open across all chunks of a response."""
     first = audio_q.get()
@@ -72,6 +87,7 @@ def play_response(
         if cancel.is_set():
             raise sd.CallbackAbort
         pos = 0
+        block_start = None
         try:
             while pos < frames:
                 if offset == len(samples):
@@ -88,16 +104,22 @@ def play_response(
                         raise ValueError("TTS sample rate changed during playback")
                     offset = 0
                     continue
-                if not started:
-                    delay = max(0.0, timing.outputBufferDacTime - timing.currentTime)
-                    on_start(time.perf_counter() + delay)
-                    started = True
                 count = min(frames - pos, len(samples) - offset)
+                ends_chunk = progress is not None and offset + count == len(samples)
+                if block_start is None and (not started or ends_chunk):
+                    delay = max(0.0, timing.outputBufferDacTime - timing.currentTime)
+                    block_start = time.perf_counter() + delay
+                if not started:
+                    on_start(block_start)
+                    started = True
                 out[pos:pos + count, 0] = samples[offset:offset + count]
                 if meter is not None:
                     meter.output = samples[offset:offset + count]
                 pos += count
                 offset += count
+                if ends_chunk:
+                    if len(progress.ends) < len(progress.chunks):  # exclude final silence
+                        progress.ends.append(block_start + pos / rate)
         except sd.CallbackStop:
             raise
         except Exception as exc:

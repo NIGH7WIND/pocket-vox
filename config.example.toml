@@ -11,7 +11,7 @@ url = "http://127.0.0.1:8080/v1/chat/completions"
 model = "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf"
 max_tokens = 110
 timeout_s = 60.0
-system_prompt = "You are a concise assistant spoken aloud. Lead with the answer in the first few words, then briefly explain. Keep it to one or two short sentences. Avoid markdown, bullets, or raw code."
+# system_prompt = "Override the built-in voice prompt here if needed."
 
 [tts]
 model_path = "models/kokoro-v1.0.onnx"
@@ -44,3 +44,10 @@ llama_ngl = 99
 nemo_bin = "nemo-speech"
 nemo_device = "cpu"
 nemo_threads = 2
+
+[profile]
+# Included only with a loopback LLM endpoint.
+enabled = false
+hardware = ""
+background = ""
+preferences = ""

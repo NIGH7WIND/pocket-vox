@@ -8,10 +8,30 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pocket_vox.config import load_config
+from pocket_vox.config import LLMConfig, ProfileConfig, load_config
+from pocket_vox.providers import LLMClient
 
 
 class TestConfig(unittest.TestCase):
+    def test_profile_and_prompt_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text('[llm]\nsystem_prompt = "Custom"\n[profile]\nenabled = true\nhardware = "Laptop"')
+            with patch.dict(os.environ, {}, clear=True):
+                cfg = load_config(path)
+            client = LLMClient(cfg.llm, None, cfg.profile)
+            self.assertTrue(client.system_prompt.startswith("Custom"))
+            self.assertIn("Laptop", client.system_prompt)
+            self.assertNotIn("Background", client.system_prompt)
+
+    def test_disabled_or_remote_profile_omitted(self):
+        profile = ProfileConfig(hardware="Private")
+        cfg = LLMConfig()
+        self.assertEqual(LLMClient(cfg, None, profile).system_prompt, cfg.system_prompt)
+        profile.enabled = True
+        cfg.url = "https://example.com/chat"
+        self.assertEqual(LLMClient(cfg, None, profile).system_prompt, cfg.system_prompt)
+
     def test_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             old_cwd = Path.cwd()

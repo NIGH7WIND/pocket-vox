@@ -29,7 +29,7 @@ def initialize(
     def start_llm() -> LLMClient:
         services.ensure_llm()
         services.check_running()
-        client = LLMClient(cfg.llm, http)
+        client = LLMClient(cfg.llm, http, cfg.profile)
         client.warmup()
         return client
 

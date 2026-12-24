@@ -10,7 +10,7 @@ from collections import deque
 import pyperclip
 from pynput import keyboard
 
-from pocket_vox.audio import AudioMeter, AudioRecorder, beep
+from pocket_vox.audio import AudioMeter, AudioRecorder, PlaybackProgress, beep
 from pocket_vox.config import AppConfig
 from pocket_vox.pipeline import SpeechError, respond_pipelined
 from pocket_vox.providers import ASRClient, KokoroTTS, LLMClient, RealtimeASRSession
@@ -60,6 +60,7 @@ class VoiceDoubtAssistant:
         )
         self.asr_session: RealtimeASRSession | None = None
         self.cancel_event = threading.Event()
+        self.progress: PlaybackProgress | None = None
         self.history: deque[tuple[str, str]] = deque(
             maxlen=config.assistant.max_history_turns
         )
@@ -99,6 +100,9 @@ class VoiceDoubtAssistant:
                 self._set_hud("ASR", "Transcribing...")
             elif self.busy:
                 self.cancel_event.set()
+                if self.progress is not None:
+                    self.history.append(self.progress.interrupted_turn(pressed_at))
+                    self.progress = None
                 self.busy = False
                 self._abort_asr()
                 self._set_hud("IDLE")
@@ -194,6 +198,7 @@ class VoiceDoubtAssistant:
                 if not transcript:
                     error = "No speech"
                     return
+                progress = self.progress = PlaybackProgress(transcript)
                 history = tuple(self.history)
                 meter = self.meter
                 self._set_hud("THINKING", "Thinking...")
@@ -214,6 +219,7 @@ class VoiceDoubtAssistant:
                 on_speaking=speaking,
                 end_pad_ms=self.config.tts.end_pad_ms,
                 meter=meter,
+                progress=progress,
                 synthesis_lock=self.synthesis_lock,
             )
             with self.lock:
@@ -222,6 +228,7 @@ class VoiceDoubtAssistant:
                 if res is None:
                     error = "No answer"
                     return
+                self.progress = None
                 self.history.append((transcript, res.answer))
             print(f"Bot: {res.answer}")
             print(
@@ -241,6 +248,7 @@ class VoiceDoubtAssistant:
         finally:
             with self.lock:
                 if current():
+                    self.progress = None
                     self.busy = False
                     self._abort_asr()
                     if error:

@@ -18,7 +18,7 @@ import requests
 from kokoro_onnx import Kokoro
 from websockets.sync.client import connect as ws_connect
 
-from pocket_vox.config import ASRConfig, LLMConfig, TTSConfig
+from pocket_vox.config import ASRConfig, LLMConfig, ProfileConfig, TTSConfig
 
 
 KOKORO_ASSET_URLS = {
@@ -283,9 +283,16 @@ class ASRClient:
 class LLMClient:
     """Streaming client for OpenAI-compatible chat completion endpoints."""
 
-    def __init__(self, cfg: LLMConfig, http: requests.Session) -> None:
+    def __init__(
+        self, cfg: LLMConfig, http: requests.Session, profile: ProfileConfig | None = None
+    ) -> None:
         self.cfg = cfg
         self.http = http
+        self.system_prompt = cfg.system_prompt
+        self.profile_context = ""
+        if profile and urlparse(cfg.url).hostname in {"localhost", "127.0.0.1", "::1"}:
+            self.profile_context = profile.context()
+            self.system_prompt += self.profile_context
 
     def warmup(self) -> None:
         """Send a tiny non-streaming request to warm up the LLM server."""
@@ -309,7 +316,7 @@ class LLMClient:
         cancel_event: threading.Event,
     ) -> Iterator[str]:
         """Stream assistant token deltas given conversation history and a question."""
-        messages = [{"role": "system", "content": self.cfg.system_prompt}]
+        messages = [{"role": "system", "content": self.system_prompt}]
         for user_msg, assistant_msg in history:
             messages.append({"role": "user", "content": user_msg})
             messages.append({"role": "assistant", "content": assistant_msg})
@@ -323,9 +330,12 @@ class LLMClient:
         }
 
         with self.http.post(
-            self.cfg.url, json=payload, stream=True, timeout=self.cfg.timeout_s
+            self.cfg.url, json=payload, stream=True, timeout=self.cfg.timeout_s,
+            allow_redirects=not self.profile_context,
         ) as resp:
             resp.raise_for_status()
+            if self.profile_context and resp.is_redirect:
+                raise RuntimeError("Refusing to redirect a request containing your profile")
             for raw_line in resp.iter_lines():
                 if cancel_event.is_set():
                     break

@@ -89,6 +89,14 @@ Speech starts at a sentence boundary or a clause with at least seven words by de
 
 ---
 
+## Spoken answers and local profile
+
+The built-in prompt asks for a direct spoken answer, with more detail for complex questions. An explicit `llm.system_prompt` or `SYSTEM_PROMPT` replaces it. Remove an old prompt override to use the new default.
+
+Edit `[profile]` in your local `config.toml` and restart to apply changes. Set `enabled = true` and fill in any of `hardware`, `background`, and `preferences` as short strings. The profile is included in each chat request only for localhost, 127.0.0.1 or ::1. Use a trusted local server, since a local proxy could forward requests. No automatic learning occurs.
+
+If you interrupt after transcription, the next turn retains the question and complete phrases estimated to have finished playback, followed by `[Interrupted]`. A cut-off phrase and queued audio are omitted. This uses the same in-memory history limit as completed turns.
+
 ## Configuration Reference
 
 Settings are loaded in order: **`defaults` < `config.toml` < `environment variables`** (point to a custom file via `POCKET_VOX_CONFIG`).

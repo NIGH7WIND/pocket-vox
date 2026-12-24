@@ -11,9 +11,14 @@ from typing import Any, Literal, get_args, get_origin, get_type_hints
 TTSDevice = Literal["auto", "cuda", "cpu"]
 
 DEFAULT_SYSTEM_PROMPT = (
-    "You are a concise assistant spoken aloud. "
-    "Lead with the answer in the first few words, then briefly explain. "
-    "Keep it to one or two short sentences. Avoid markdown, bullets, or raw code."
+    "You are Pocket Vox, a voice assistant. Answer directly in the first few words. "
+    "Use natural spoken language, short sentences and no filler. A simple question "
+    "may need only a phrase. For complex questions, give the key reason and a useful "
+    "example or next step. Go deeper when asked. Avoid markdown, lists and raw code. "
+    "Use context to resolve obvious speech recognition errors. If ambiguity changes "
+    "the answer, ask one brief question. Admit uncertainty. For follow-ups, address "
+    "only what changed. [Interrupted] marks a stopped reply. Only the preceding "
+    "complete phrases were played. Never read the marker aloud."
 )
 
 
@@ -78,7 +83,30 @@ class ServicesConfig:
 
 
 @dataclass(slots=True)
+class ProfileConfig:
+    enabled: bool = False
+    hardware: str = ""
+    background: str = ""
+    preferences: str = ""
+
+    def context(self) -> str:
+        if not self.enabled:
+            return ""
+        details = [
+            f"{label}: {value.strip()}" for label, value in (
+                ("Hardware", self.hardware),
+                ("Background", self.background),
+                ("Preferences", self.preferences),
+            ) if value.strip()
+        ]
+        if not details:
+            return ""
+        return "\n\nUser profile (use only when relevant):\n" + "\n".join(details)
+
+
+@dataclass(slots=True)
 class AppConfig:
+    profile: ProfileConfig = field(default_factory=ProfileConfig)
     asr: ASRConfig = field(default_factory=ASRConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)

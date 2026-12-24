@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pocket_vox.audio import AudioMeter, play_response
+from pocket_vox.audio import AudioMeter, PlaybackProgress, play_response
 from pocket_vox.providers import KokoroTTS, LLMClient
 
 CLAUSE_BREAK_RE = re.compile(r"[,;:]\s+")
@@ -80,6 +80,7 @@ def respond_pipelined(
     on_speaking: Callable[[], None] | None = None,
     end_pad_ms: int = 0,
     meter: AudioMeter | None = None,
+    progress: PlaybackProgress | None = None,
     synthesis_lock: threading.Lock | None = None,
 ) -> TurnMetrics | None:
     """Stream LLM tokens, synthesize chunks with Kokoro, and play them with barge-in."""
@@ -114,6 +115,10 @@ def respond_pipelined(
                     metrics["chunk1_synth_ms"] = synth_ms
                     first_chunk = False
                 metrics["chunks"] += 1
+                if not len(samples):
+                    raise ValueError("Speech synthesis returned empty audio")
+                if progress is not None:
+                    progress.chunks.append(item)
                 audio_q.put((samples, sr))
         except BaseException as exc:
             errors.append(exc)
@@ -128,7 +133,7 @@ def respond_pipelined(
 
     def player_worker() -> None:
         try:
-            play_response(audio_q, cancel_event, playback_started, meter)
+            play_response(audio_q, cancel_event, playback_started, meter, progress)
         except BaseException as exc:
             errors.append(exc)
             cancel_event.set()
