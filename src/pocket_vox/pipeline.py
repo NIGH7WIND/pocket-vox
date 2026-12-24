@@ -15,7 +15,7 @@ from pocket_vox.audio import play_audio_interruptible, stop_playback
 from pocket_vox.providers import KokoroTTS, LLMClient
 
 CLAUSE_BREAK_RE = re.compile(r"[,;:]\s+")
-SENTENCE_BREAK_RE = re.compile(r"[.!?](?:\s+|$)")
+SENTENCE_BREAK_RE = re.compile(r"[.!?](?:\s+)")
 
 
 @dataclass(slots=True)
