@@ -57,6 +57,7 @@ class ASRConfig:
     model: str = _env_field("nemotron-3.5", "ASR_MODEL")
     timeout_s: float = _env_field(60.0, "ASR_TIMEOUT_S")
     language: str = _env_field("en-US", "ASR_LANGUAGE")
+    end_pad_ms: int = _env_field(250, "ASR_END_PAD_MS")
 
 
 @dataclass(slots=True)

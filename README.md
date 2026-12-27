@@ -106,6 +106,7 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 | --- | --- | --- | --- |
 | `asr.url` | `ASR_URL` | `http://127.0.0.1:8001` | ASR server base URL |
 | `asr.model` | `ASR_MODEL` | `nemotron-3.5` | ASR model name |
+| `asr.end_pad_ms` | `ASR_END_PAD_MS` | `250` | Synthetic silence appended before transcription commit, in milliseconds. Set to 0 to disable. |
 | `asr.language` | `ASR_LANGUAGE` | `en-US` | Transcription locale. Use `auto` for detection or an empty string for the server default. |
 | `llm.url` | `LLAMA_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Chat completions endpoint |
 | `llm.model` | `LLAMA_MODEL` | `gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf` | Model identifier |

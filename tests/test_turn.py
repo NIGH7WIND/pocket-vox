@@ -4,7 +4,7 @@ import queue
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 import sounddevice as sd
@@ -214,6 +214,20 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(list(a.history), [("old question", "[Interrupted]")])
         self.assertIs(a.asr_session, a.asr.start_session.return_value)
         self.assertEqual(list(a.ui_queue.queue)[-1], ("MODE", "REC"))
+
+    def test_asr_silence_before_commit(self):
+        for ms, size in [(250, 8000), (100, 3200), (0, 0)]:
+            with self.subTest(ms=ms):
+                a = self.assistant()
+                a.config.asr.end_pad_ms = ms
+                session = a.asr_session
+                session.finish.return_value = ("", 1)
+                session.send_audio(b"\x01\x02")
+                a._process_turn(16000, session, a.cancel_event, 0, False)
+                expected = [call.send_audio(b"\x01\x02")]
+                if size:
+                    expected.append(call.send_audio(bytes(size)))
+                self.assertEqual(session.method_calls, expected + [call.finish()])
 
     def test_error_is_not_immediately_hidden(self):
         a = self.assistant()

@@ -208,6 +208,11 @@ class VoiceDoubtAssistant:
                 error = "Too short" if total_samples else "No audio"
                 return
 
+            # Queue PCM16 silence after the last mic chunk, without waiting in real time.
+            audio = self.config.audio
+            pad_frames = audio.sample_rate * self.config.asr.end_pad_ms // 1000
+            if pad_frames > 0:
+                asr_session.send_audio(bytes(pad_frames * audio.channels * 2))
             transcript, asr_ms = asr_session.finish()
             with self.lock:
                 if not current():
