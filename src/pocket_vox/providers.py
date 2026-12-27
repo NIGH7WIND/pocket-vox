@@ -298,41 +298,65 @@ class LLMClient:
         self.http = http
         self.system_prompt = cfg.system_prompt
         self.profile_context = ""
-        if profile and urlparse(cfg.url).hostname in {"localhost", "127.0.0.1", "::1"}:
+        self._local = urlparse(cfg.url).hostname in {"localhost", "127.0.0.1", "::1"}
+        self._prefill_lock = threading.Lock()
+        if profile and self._local:
             self.profile_context = profile.context()
             self.system_prompt += self.profile_context
 
-    def warmup(self) -> None:
-        """Send a tiny non-streaming request to warm up the LLM server."""
-        resp = self.http.post(
+    def _messages(self, history: Sequence[tuple[str, str]], question: str) -> list[dict[str, str]]:
+        messages = [{"role": "system", "content": self.system_prompt}]
+        for user_msg, assistant_msg in history:
+            messages.append({"role": "user", "content": user_msg})
+            messages.append({"role": "assistant", "content": assistant_msg})
+        messages.append({"role": "user", "content": question})
+        return messages
+
+    def _prime(self, http: requests.Session, history: Sequence[tuple[str, str]]) -> None:
+        resp = http.post(
             self.cfg.url,
             json={
                 "model": self.cfg.model,
-                "messages": [{"role": "user", "content": "hi"}],
-                "max_tokens": 4,
+                "messages": self._messages(history, "hi") if self._local else [{"role": "user", "content": "hi"}],
+                "max_tokens": 1,
                 "stream": False,
             },
+            allow_redirects=not self._local,
             timeout=self.cfg.timeout_s,
         )
         resp.raise_for_status()
+
+    def warmup(self) -> None:
+        self._prime(self.http, ())
         print("[init] LLM ready")
+
+    def prime_history(self, history: tuple[tuple[str, str], ...]) -> None:
+        """Rebuild a shifted local prompt cache while the user is speaking."""
+        if not self._local or not self._prefill_lock.acquire(blocking=False):
+            return
+
+        def worker() -> None:
+            try:
+                with requests.Session() as http:
+                    self._prime(http, history)
+            except requests.RequestException as exc:
+                print(f"[warning] LLM cache warmup failed: {exc}")
+            finally:
+                self._prefill_lock.release()
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def stream_chat(
         self,
         history: Sequence[tuple[str, str]],
         question: str,
         cancel_event: threading.Event,
+        timings: dict[str, float] | None = None,
     ) -> Iterator[str]:
         """Stream assistant token deltas given conversation history and a question."""
-        messages = [{"role": "system", "content": self.system_prompt}]
-        for user_msg, assistant_msg in history:
-            messages.append({"role": "user", "content": user_msg})
-            messages.append({"role": "assistant", "content": assistant_msg})
-        messages.append({"role": "user", "content": question})
-
         payload = {
             "model": self.cfg.model,
-            "messages": messages,
+            "messages": self._messages(history, question),
             "max_tokens": self.cfg.max_tokens,
             "temperature": self.cfg.temperature,
             "top_k": self.cfg.top_k,
@@ -360,6 +384,15 @@ class LLMClient:
                 data = line[6:]
                 if data == "[DONE]":
                     break
-                content = json.loads(data)["choices"][0].get("delta", {}).get("content")
+                event = json.loads(data)
+                stats = event.get("timings")
+                if timings is not None and isinstance(stats, dict):
+                    for key in ("cache_n", "prompt_n", "prompt_ms", "predicted_per_second"):
+                        if isinstance(stats.get(key), (int, float)):
+                            timings[key] = stats[key]
+                choices = event.get("choices")
+                if not choices:
+                    continue
+                content = choices[0].get("delta", {}).get("content")
                 if content:
                     yield content

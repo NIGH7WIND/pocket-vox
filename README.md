@@ -86,7 +86,7 @@ On first launch, Kokoro v1.0 model files (~350 MB total) are downloaded automati
 | Press **`Ctrl+C`** in terminal | Gracefully stops the assistant and any auto-started servers |
 After interrupting speech, press again to submit the new recording. Errors appear in the HUD for two seconds and clear when you start another recording.
 
-Speech starts at a sentence boundary or a clause with at least seven words by default (`assistant.first_sent_clause_min_words`). For long passages the first chunk falls back to 16 complete words or an earlier conjunction. Later chunks favor sentences up to 40 words. The player adds `tts.end_pad_ms` of silence once at the end of the response.
+The first speech chunk combines short sentences until at least four words (`assistant.first_chunk_min_words`). A clause can end it after seven words (`assistant.first_sent_clause_min_words`). At ten complete words (`assistant.first_chunk_max_words`), it splits near a conjunction when possible. A short reply is sent as soon as generation ends. Later chunks favor sentences up to 40 words. Set the minimum to 1 and maximum to 16 to restore the previous defaults. The player adds `tts.end_pad_ms` of silence once at the end of the response.
 
 ---
 
@@ -106,7 +106,7 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 | --- | --- | --- | --- |
 | `asr.url` | `ASR_URL` | `http://127.0.0.1:8001` | ASR server base URL |
 | `asr.model` | `ASR_MODEL` | `nemotron-3.5` | ASR model name |
-| `asr.end_pad_ms` | `ASR_END_PAD_MS` | `250` | Synthetic silence appended before transcription commit, in milliseconds. Set to 0 to disable. |
+| `asr.end_pad_ms` | `ASR_END_PAD_MS` | `100` | Synthetic silence appended before transcription commit, in milliseconds. Set to 0 to disable. |
 | `asr.language` | `ASR_LANGUAGE` | `en-US` | Transcription locale. Use `auto` for detection or an empty string for the server default. |
 | `llm.url` | `LLAMA_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Chat completions endpoint |
 | `llm.model` | `LLAMA_MODEL` | `gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf` | Model identifier |
@@ -132,12 +132,18 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 With the default setup (`gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf`, Nemotron ASR on CPU, Kokoro TTS on GPU):
 
 - **Peak VRAM usage**: ~2,400 MiB
-- **Historical turn latency (before timing corrections)** (~1.2s end-to-end from commit to first audio playback):
+- **Illustrative console output** (example values, not a benchmark)
 
 ```text
-[latency] ASR=208ms | LLM TTFT=411ms | LLM 1st-chunk=563ms | TTS chunk1=488ms | E2E playback start=1261ms (2 chunks)
-[latency] ASR=153ms | LLM TTFT=372ms | LLM 1st-chunk=518ms | TTS chunk1=522ms | E2E playback start=1194ms (2 chunks)
+[tts] Chunk 1: 40 chars | 8 words | Audio=2000ms | Synth=410ms | RTF=0.205
+[latency] ASR finish=180ms | LLM TTFT=230ms | LLM 1st-chunk=350ms | LLM total=820ms | TTS chunk1=410ms | Submit to estimated DAC=1120ms (2 chunks)
+[stages] Mic stop=45ms | ASR pad=100ms audio | Other pre-LLM=10ms | TTS wait=5ms | Output startup=95ms | Estimated DAC delay=25ms
+[llm] Cached tokens=413 | Processed tokens=32 | Prompt eval=200ms | Generation=96 tok/s
 ```
+
+The first TTS chunk is logged as soon as it enters the playback queue, including for replies interrupted later. Real-time factor (RTF) divides synthesis time by generated audio duration, excluding queue waits and final silence. Below 1 means synthesis was faster than playback.
+
+ASR padding measures synthetic audio length, not elapsed time. LLM first-chunk time includes TTFT. Output startup runs from the first synthesized audio to the first playback callback. DAC delay estimates the remaining device buffering. The optional LLM line shows server counters when available.
 
 ---
 

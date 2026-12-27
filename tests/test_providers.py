@@ -9,9 +9,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from pocket_vox.config import ASRConfig
+from pocket_vox.config import ASRConfig, LLMConfig
 from pocket_vox.providers import (
     ASRClient,
+    LLMClient,
     RealtimeASRSession,
     _build_realtime_ws_url,
     ensure_kokoro_asset,
@@ -128,6 +129,42 @@ class TestRealtimeASR(unittest.TestCase):
         self.assertEqual(
             json.loads(sent_messages[2]), {"type": "input_audio_buffer.commit"}
         )
+
+
+class TestPromptCache(unittest.TestCase):
+    def test_stream_collects_server_stats_without_extra_text(self):
+        http = MagicMock()
+        response = http.post.return_value.__enter__.return_value
+        response.iter_lines.return_value = [
+            b'data: {"choices":[{"delta":{"content":"Hello"}}]}',
+            b'data: {"choices":[],"timings":{"cache_n":0,"prompt_n":42,"prompt_ms":80,"predicted_per_second":99}}',
+            b'data: [DONE]',
+        ]
+        stats = {}
+        client = LLMClient(LLMConfig(), http)
+        self.assertEqual(list(client.stream_chat([], "hi", threading.Event(), stats)), ["Hello"])
+        self.assertEqual(stats, dict(cache_n=0, prompt_n=42, prompt_ms=80, predicted_per_second=99))
+
+    def test_warmup_and_history_share_chat_prefix(self):
+        http = MagicMock()
+        client = LLMClient(LLMConfig(), http)
+        client.warmup()
+        warm = http.post.call_args.kwargs["json"]
+        self.assertEqual(warm["messages"][0]["content"], client.system_prompt)
+        history = (("question", "answer"),)
+        client._prime(http, history)
+        prime = http.post.call_args.kwargs["json"]
+        self.assertEqual(prime["max_tokens"], 1)
+        list(client.stream_chat(history, "next", threading.Event()))
+        chat = http.post.call_args.kwargs["json"]
+        self.assertEqual(prime["messages"][:-1], chat["messages"][:-1])
+        self.assertEqual(chat["messages"][-1]["content"], "next")
+
+    @patch("pocket_vox.providers.threading.Thread")
+    def test_remote_history_is_not_prefetched(self, thread):
+        client = LLMClient(LLMConfig(url="https://example.com"), MagicMock())
+        client.prime_history((("question", "answer"),))
+        thread.assert_not_called()
 
 
 class TestKokoroPadding(unittest.TestCase):

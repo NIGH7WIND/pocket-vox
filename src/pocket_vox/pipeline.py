@@ -27,25 +27,36 @@ class TurnMetrics:
     chunk1_synth_ms: float
     playback_start_ms: float
     chunks: int
+    server_timings: dict[str, float]
+    submit_to_llm_ms: float
+    tts_wait_ms: float
+    output_start_ms: float
+    dac_delay_ms: float
 
 
 def extract_ready_chunks(
     buffer: str,
     emitted_first_chunk: bool,
     min_words: int = 7,
+    first_chunk_min_words: int = 4,
+    first_chunk_max_words: int = 10,
 ) -> tuple[list[str], str, bool]:
     """Split buffered LLM text into TTS-ready sentence or early clause chunks."""
     ready: list[str] = []
 
     while buffer:
-        limit = 40 if emitted_first_chunk else max(16, min_words)
+        limit = 40 if emitted_first_chunk else max(1, first_chunk_max_words)
         words = list(re.finditer(r"\S+\s+", buffer))
-        sentence = SENTENCE_BREAK_RE.search(buffer)
-        boundary = sentence.end() if sentence else None
+        # Hold short openings until another boundary or the final stream flush.
+        minimum = 1 if emitted_first_chunk else min(first_chunk_min_words, limit)
+        boundary = next((
+            match.end() for match in SENTENCE_BREAK_RE.finditer(buffer)
+            if len(buffer[:match.end()].split()) >= minimum
+        ), None)
         if len(words) >= limit and (boundary is None or boundary > words[limit - 1].end()):
             boundary = words[limit - 1].end()
             # Prefer breaking before a conjunction over cutting a phrase in two.
-            for i in range(limit - 1, max(limit // 2, min_words) - 1, -1):
+            for i in range(limit - 1, max(limit // 2, min_words, minimum) - 1, -1):
                 if words[i].group().strip().lower() in {"and", "but", "because", "which", "while", "so"}:
                     boundary = words[i].start()
                     break
@@ -53,7 +64,7 @@ def extract_ready_chunks(
             for clause in CLAUSE_BREAK_RE.finditer(buffer):
                 if boundary is not None and clause.end() >= boundary:
                     break
-                if len(buffer[:clause.end()].split()) >= min_words:
+                if len(buffer[:clause.end()].split()) >= max(minimum, min_words):
                     boundary = clause.end()
                     break
         if boundary is None:
@@ -82,12 +93,15 @@ def respond_pipelined(
     meter: AudioMeter | None = None,
     progress: PlaybackProgress | None = None,
     synthesis_lock: threading.Lock | None = None,
+    first_chunk_min_words: int = 4,
+    first_chunk_max_words: int = 10,
 ) -> TurnMetrics | None:
     """Stream LLM tokens, synthesize chunks with Kokoro, and play them with barge-in."""
     text_q: queue.Queue[str | None] = queue.Queue()
     audio_q: queue.Queue[tuple[np.ndarray, int] | None] = queue.Queue()
 
     metrics = {"chunk1_synth_ms": 0.0, "playback_start_ms": 0.0, "chunks": 0}
+    server_timings: dict[str, float] = {}
     errors: list[BaseException] = []
 
     synthesis_lock = synthesis_lock or threading.Lock()
@@ -103,23 +117,32 @@ def respond_pipelined(
                     break
                 if cancel_event.is_set():
                     break
-                t0 = time.perf_counter()
                 with synthesis_lock:
                     if cancel_event.is_set():
                         break
+                    t0 = time.perf_counter()
                     samples, sr = tts.synthesize(item)
+                    ready_at = time.perf_counter()
                 if cancel_event.is_set():
                     break
-                synth_ms = (time.perf_counter() - t0) * 1000.0
+                if not len(samples) or sr <= 0:
+                    raise ValueError("Speech synthesis returned invalid audio")
+                synth_ms = (ready_at - t0) * 1000.0
                 if first_chunk:
+                    metrics["tts_wait_ms"] = (t0 - t_llm_start) * 1000 - first_chunk_ready_ms
+                    metrics["audio_ready"] = ready_at
                     metrics["chunk1_synth_ms"] = synth_ms
-                    first_chunk = False
                 metrics["chunks"] += 1
-                if not len(samples):
-                    raise ValueError("Speech synthesis returned empty audio")
                 if progress is not None:
                     progress.chunks.append(item)
                 audio_q.put((samples, sr))
+                if first_chunk:
+                    first_chunk = False
+                    audio_ms = len(samples) * 1000 / sr
+                    print(
+                        f"[tts] Chunk 1: {len(item)} chars | {len(item.split())} words | "
+                        f"Audio={audio_ms:.0f}ms | Synth={synth_ms:.0f}ms | RTF={synth_ms / audio_ms:.3f}"
+                    )
         except BaseException as exc:
             errors.append(exc)
             cancel_event.set()
@@ -127,6 +150,9 @@ def respond_pipelined(
             audio_q.put(None)
 
     def playback_started(when: float) -> None:
+        callback_at = time.perf_counter()
+        metrics["output_start_ms"] = (callback_at - metrics["audio_ready"]) * 1000
+        metrics["dac_delay_ms"] = max(0, (when - callback_at) * 1000)
         metrics["playback_start_ms"] = (when - t_turn_start) * 1000.0
         if on_speaking and not cancel_event.is_set():
             on_speaking()
@@ -151,7 +177,7 @@ def respond_pipelined(
     answer_parts: list[str] = []
 
     try:
-        for content in llm.stream_chat(history, question, cancel_event):
+        for content in llm.stream_chat(history, question, cancel_event, server_timings):
             now_ms = (time.perf_counter() - t_llm_start) * 1000.0
             if ttft_ms is None:
                 ttft_ms = now_ms
@@ -160,7 +186,8 @@ def respond_pipelined(
             buffer += content
 
             ready, buffer, emitted_first = extract_ready_chunks(
-                buffer, emitted_first, first_sent_clause_min_words
+                buffer, emitted_first, first_sent_clause_min_words,
+                first_chunk_min_words, first_chunk_max_words,
             )
             for chunk in ready:
                 if first_chunk_ready_ms is None:
@@ -199,4 +226,9 @@ def respond_pipelined(
         chunk1_synth_ms=metrics["chunk1_synth_ms"],
         playback_start_ms=metrics["playback_start_ms"],
         chunks=int(metrics["chunks"]),
+        server_timings=server_timings,
+        submit_to_llm_ms=(t_llm_start - t_turn_start) * 1000,
+        tts_wait_ms=metrics.get("tts_wait_ms", 0),
+        output_start_ms=metrics.get("output_start_ms", 0),
+        dac_delay_ms=metrics.get("dac_delay_ms", 0),
     )

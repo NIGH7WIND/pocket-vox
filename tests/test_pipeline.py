@@ -17,10 +17,10 @@ class TestPipelineChunking(unittest.TestCase):
         self.assertEqual(extract_ready_chunks("Yes, " + "word " * 8, False)[0], [])
 
     def test_long_text_keeps_partial_word_and_prefers_conjunction(self):
-        text = "word " * 11 + "but " + "word " * 4 + "part"
+        text = "word " * 8 + "but word part"
         ready, tail, _ = extract_ready_chunks(text, False)
-        self.assertEqual(ready, [("word " * 11).strip()])
-        self.assertEqual(tail, "but " + "word " * 4 + "part")
+        self.assertEqual(ready, [("word " * 8).strip()])
+        self.assertEqual(tail, "but word part")
         ready, tail, _ = extract_ready_chunks("word " * 40 + "part", True)
         self.assertEqual(len(ready[0].split()), 40)
         self.assertEqual(tail, "part")
@@ -30,9 +30,18 @@ class TestPipelineChunking(unittest.TestCase):
             "Hello world. How are you? Still typing",
             emitted_first_chunk=False,
         )
-        self.assertEqual(ready, ["Hello world.", "How are you?"])
+        self.assertEqual(ready, ["Hello world. How are you?"])
         self.assertEqual(rem, "Still typing")
         self.assertTrue(emitted)
+
+    def test_streamed_opener_and_configurable_limits(self):
+        self.assertEqual(extract_ready_chunks("Great. ", False), ([], "Great. ", False))
+        text = "Great. " + "word " * 9 + "part"
+        ready, tail, _ = extract_ready_chunks(text, False)
+        self.assertEqual(len(ready[0].split()), 10)
+        self.assertEqual(tail, "part")
+        self.assertEqual(extract_ready_chunks(text, False, 7, 1, 16)[0], ["Great."])
+        self.assertEqual(extract_ready_chunks("Yes. Okay. ", True)[0], ["Yes.", "Okay."])
 
     def test_early_clause_split_only_before_first_chunk(self) -> None:
         long_clause = (

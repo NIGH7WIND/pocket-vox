@@ -32,12 +32,21 @@ class PlaybackProgress:
     def __init__(self, question: str) -> None:
         self.question = question
         self.chunks: list[str] = []
+        self.starts: list[float] = []
         self.ends: list[float] = []
 
     def interrupted_turn(self, when: float) -> tuple[str, str]:
         # Snapshot before filtering. The callback may be finishing another block.
         count = sum(end <= when for end in self.ends.copy())
         return self.question, " ".join([*self.chunks[:count], "[Interrupted]"])
+
+    def interrupted_log(self, when: float) -> str:
+        """Show the full text of a cut-off chunk separately from completed speech."""
+        done = sum(end <= when for end in self.ends.copy())
+        lines = ["Bot: " + " ".join([*self.chunks[:done], "[Interrupted]"])]
+        if done < len(self.starts) and self.starts[done] <= when:
+            lines.append(f"[Cut-off phrase, full text] {self.chunks[done]}")
+        return "\n".join(lines)
 
 
 class AudioMeter:
@@ -106,9 +115,12 @@ def play_response(
                     continue
                 count = min(frames - pos, len(samples) - offset)
                 ends_chunk = progress is not None and offset + count == len(samples)
-                if block_start is None and (not started or ends_chunk):
+                starts_chunk = progress is not None and offset == 0
+                if block_start is None and (not started or starts_chunk or ends_chunk):
                     delay = max(0.0, timing.outputBufferDacTime - timing.currentTime)
                     block_start = time.perf_counter() + delay
+                if starts_chunk and len(progress.starts) < len(progress.chunks):
+                    progress.starts.append(block_start + pos / rate)
                 if not started:
                     on_start(block_start)
                     started = True

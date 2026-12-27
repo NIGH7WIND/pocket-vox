@@ -94,7 +94,9 @@ class VoiceDoubtAssistant:
             if self.recording:
                 self.recording = False
                 try:
+                    stop_start = time.perf_counter()
                     total_samples = self.recorder.stop()
+                    mic_stop_ms = (time.perf_counter() - stop_start) * 1000
                 except Exception as exc:
                     print(f"[error] Failed to stop microphone: {exc}")
                     self._abort_asr()
@@ -110,6 +112,7 @@ class VoiceDoubtAssistant:
                     self.cancel_event.set()
                     if self.progress is not None:
                         self.history.append(self.progress.interrupted_turn(pressed_at))
+                        print(self.progress.interrupted_log(pressed_at))
                         self.progress = None
                     self.busy = False
                     self._abort_asr()
@@ -142,12 +145,16 @@ class VoiceDoubtAssistant:
                 self.recording = True
                 beep(880, 70, enabled=self.config.audio.beep_enabled)
                 self._set_hud("REC_CLIPBOARD" if self._with_clipboard else "REC")
+                # Once the deque rolls over, the cached first turn no longer matches.
+                if self.history and len(self.history) == self.history.maxlen:
+                    self.llm.prime_history(tuple(self.history))
                 return
 
         beep(580, 70, enabled=self.config.audio.beep_enabled)
         threading.Thread(
             target=self._process_turn,
             args=(total_samples, asr_session, cancel_event, pressed_at, with_clipboard),
+            kwargs={"mic_stop_ms": mic_stop_ms},
             daemon=True,
         ).start()
 
@@ -187,6 +194,7 @@ class VoiceDoubtAssistant:
         cancel_event: threading.Event,
         t_turn_start: float,
         with_clipboard: bool,
+        mic_stop_ms: float = 0.0,
     ) -> None:
         # Every recording gets a unique event. Only its owner may publish state.
         def current() -> bool:
@@ -225,12 +233,12 @@ class VoiceDoubtAssistant:
                 history = tuple(self.history)
                 meter = self.meter
                 self._set_hud("THINKING", "Thinking...")
+                print(f"You: {transcript}")
 
             stage = "LLM"
             question = self._build_question(transcript, with_clipboard)
             if cancel_event.is_set():
                 return
-            print(f"You: {transcript}")
             res = respond_pipelined(
                 tts=self.tts,
                 llm=self.llm,
@@ -239,6 +247,8 @@ class VoiceDoubtAssistant:
                 t_turn_start=t_turn_start,
                 cancel_event=cancel_event,
                 first_sent_clause_min_words=self.config.assistant.first_sent_clause_min_words,
+                first_chunk_min_words=self.config.assistant.first_chunk_min_words,
+                first_chunk_max_words=self.config.assistant.first_chunk_max_words,
                 on_speaking=speaking,
                 end_pad_ms=self.config.tts.end_pad_ms,
                 meter=meter,
@@ -262,6 +272,24 @@ class VoiceDoubtAssistant:
                 f"Submit to estimated DAC={res.playback_start_ms:.0f}ms "
                 f"({res.chunks} chunks)"
             )
+            print(
+                f"[stages] Mic stop={mic_stop_ms:.0f}ms | ASR pad={self.config.asr.end_pad_ms}ms audio | "
+                f"Other pre-LLM={res.submit_to_llm_ms - mic_stop_ms - asr_ms:.0f}ms | "
+                f"TTS wait={res.tts_wait_ms:.0f}ms | Output startup={res.output_start_ms:.0f}ms | "
+                f"Estimated DAC delay={res.dac_delay_ms:.0f}ms"
+            )
+            stats = res.server_timings
+            if stats:
+                fields = [
+                    f"{label}={stats[key]:.0f}{unit}"
+                    for key, label, unit in (
+                        ("cache_n", "Cached tokens", ""),
+                        ("prompt_n", "Processed tokens", ""),
+                        ("prompt_ms", "Prompt eval", "ms"),
+                        ("predicted_per_second", "Generation", " tok/s"),
+                    ) if key in stats
+                ]
+                print("[llm] " + " | ".join(fields))
         except SpeechError as exc:
             print(f"[error] Speech: {exc}")
             error = "Audio failed"

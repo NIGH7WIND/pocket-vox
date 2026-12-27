@@ -5,7 +5,7 @@
 url = "http://127.0.0.1:8001"
 model = "nemotron-3.5"
 language = "en-US"
-end_pad_ms = 250 # Synthetic silence before transcription commit (0 disables)
+end_pad_ms = 100 # Synthetic silence before transcription commit (0 disables)
 timeout_s = 60.0
 
 [llm]
@@ -38,6 +38,8 @@ beep_enabled = true
 toggle_key = "caps_lock"
 max_history_turns = 6
 first_sent_clause_min_words = 7
+first_chunk_min_words = 4
+first_chunk_max_words = 10
 include_clipboard_on_doubt = true # Allow Shift + toggle to request clipboard context
 clipboard_max_chars = 1500
 

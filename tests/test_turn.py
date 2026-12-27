@@ -96,6 +96,9 @@ class TurnTests(unittest.TestCase):
         with patch("pocket_vox.audio.time.perf_counter", side_effect=[2, 2 + 3/24000]):
             play_response(q, threading.Event(), notify, progress=progress)
         self.assertEqual(progress.interrupted_turn(2.24)[1], "[Interrupted]")
+        self.assertEqual(progress.interrupted_log(2.24), "Bot: [Interrupted]")
+        self.assertEqual(progress.interrupted_log(2.25 + 4/24000),
+                         "Bot: First. [Interrupted]\n[Cut-off phrase, full text] Second.")
         self.assertEqual(progress.interrupted_turn(2.25 + 3/24000)[1], "First. [Interrupted]")
         self.assertEqual(progress.interrupted_turn(3)[1], "First. Second. [Interrupted]")
         notify.assert_called_once_with(2.25)
@@ -137,9 +140,31 @@ class TurnTests(unittest.TestCase):
         tts = Mock()
         tts.synthesize.return_value = (np.ones(5), 24000)
         result = respond_pipelined(tts, llm, [], "hi", 0.5, threading.Event())
+        tts.synthesize.assert_called_once_with("Hello")
         self.assertEqual(result.llm_ttft_ms, 250)
         self.assertEqual(result.llm_total_ms, 500)
         self.assertEqual(result.playback_start_ms, 1500)
+        self.assertEqual(result.submit_to_llm_ms, 500)
+        self.assertEqual(result.dac_delay_ms, 500)
+        self.assertEqual(result.output_start_ms, 0)
+        self.assertEqual(result.tts_wait_ms, 0)
+
+    @patch("pocket_vox.pipeline.print")
+    @patch("pocket_vox.pipeline.time")
+    @patch("pocket_vox.pipeline.play_response")
+    def test_first_tts_log_excludes_later_chunks_and_padding(self, play, clock, output):
+        clock.perf_counter.return_value = 1.0
+        def synthesize(text):
+            clock.perf_counter.return_value += 0.25
+            return np.ones(48000), 24000
+        llm, tts = Mock(), Mock()
+        llm.stream_chat.return_value = ["Hi. ", "How are you? ", "Second."]
+        tts.synthesize.side_effect = synthesize
+        result = respond_pipelined(tts, llm, [], "hi", 0, threading.Event(), end_pad_ms=180)
+        self.assertEqual(result.chunks, 2)
+        output.assert_called_once_with(
+            "[tts] Chunk 1: 16 chars | 4 words | Audio=2000ms | Synth=250ms | RTF=0.125"
+        )
 
     @patch("pocket_vox.pipeline.play_response")
     def test_padding_once_after_last_chunk(self, play):
@@ -149,7 +174,7 @@ class TurnTests(unittest.TestCase):
                 audio.append(item[0])
         play.side_effect = drain
         llm, tts = Mock(), Mock()
-        llm.stream_chat.return_value = ["First. ", "Second."]
+        llm.stream_chat.return_value = ["This is chunk one. ", "Second."]
         tts.synthesize.return_value = (np.ones(3), 24000)
         result = respond_pipelined(tts, llm, [], "hi", 0, threading.Event(), end_pad_ms=180)
         self.assertEqual(result.chunks, 2)
@@ -182,10 +207,15 @@ class TurnTests(unittest.TestCase):
         self.assertTrue(a.busy)
 
     @patch("pocket_vox.controller.respond_pipelined")
-    def test_interrupt_speech_starts_recording_in_one_press(self, pipeline):
+    @patch("builtins.print")
+    def test_interrupt_speech_starts_recording_in_one_press(self, output, pipeline):
         a = self.assistant()
         old = a.cancel_event
         def interrupt(**kwargs):
+            progress = kwargs["progress"]
+            progress.chunks.extend(["First.", "Second.", "Queued."])
+            progress.starts.extend([0, 0])
+            progress.ends.append(0)
             kwargs["on_speaking"]()
             a.on_press(a.toggle_key)
             a.on_release(a.toggle_key)
@@ -196,7 +226,11 @@ class TurnTests(unittest.TestCase):
         self.assertFalse(a.cancel_event.is_set())
         self.assertTrue(a.recording)
         a.recorder.start.assert_called_once()
-        self.assertEqual(list(a.history), [("old question", "[Interrupted]")])
+        self.assertEqual(list(a.history), [("old question", "First. [Interrupted]")])
+        self.assertEqual(output.call_args_list, [
+            call("You: old question"),
+            call("Bot: First. [Interrupted]\n[Cut-off phrase, full text] Second."),
+        ])
         self.assertEqual(list(a.ui_queue.queue)[-1], ("MODE", "REC"))
 
     @patch("pocket_vox.controller.respond_pipelined")
