@@ -334,6 +334,11 @@ class LLMClient:
             "model": self.cfg.model,
             "messages": messages,
             "max_tokens": self.cfg.max_tokens,
+            "temperature": self.cfg.temperature,
+            "top_k": self.cfg.top_k,
+            "top_p": self.cfg.top_p,
+            "min_p": self.cfg.min_p,
+            "repeat_penalty": self.cfg.repeat_penalty,
             "stream": True,
         }
 
