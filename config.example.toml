@@ -4,6 +4,7 @@
 [asr]
 url = "http://127.0.0.1:8001"
 model = "nemotron-3.5"
+language = "en-US"
 timeout_s = 60.0
 
 [llm]

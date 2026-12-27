@@ -80,10 +80,11 @@ On first launch, Kokoro v1.0 model files (~350 MB total) are downloaded automati
 | --- | --- |
 | Press **`CapsLock`** (idle) | Starts recording (`Listening` HUD + high beep) |
 | Press **`CapsLock`** (recording) | Commits audio stream, transcribes, and streams spoken answer (`Transcribing` → `Thinking` → `Speaking`) |
-| Press **`CapsLock`** (thinking / speaking) | **Barge-in**: immediately cancels LLM/TTS/playback and hides HUD |
+| Press **`CapsLock`** (transcribing / thinking) | Cancels the current request and hides the HUD |
+| Press **`CapsLock`** (speaking) | Interrupts playback and starts recording immediately |
 | **Shift + CapsLock** (idle) | Request clipboard context. Submit normally. The clipboard is read after transcription and skipped if over the configured limit. |
 | Press **`Ctrl+C`** in terminal | Gracefully stops the assistant and any auto-started servers |
-An interruption frees the hotkey immediately. Press again to record while the previous request finishes cancelling. Errors appear in the HUD for two seconds and clear when you start another recording.
+After interrupting speech, press again to submit the new recording. Errors appear in the HUD for two seconds and clear when you start another recording.
 
 Speech starts at a sentence boundary or a clause with at least seven words by default (`assistant.first_sent_clause_min_words`). For long passages the first chunk falls back to 16 complete words or an earlier conjunction. Later chunks favor sentences up to 40 words. The player adds `tts.end_pad_ms` of silence once at the end of the response.
 
@@ -105,6 +106,7 @@ Settings are loaded in order: **`defaults` < `config.toml` < `environment variab
 | --- | --- | --- | --- |
 | `asr.url` | `ASR_URL` | `http://127.0.0.1:8001` | ASR server base URL |
 | `asr.model` | `ASR_MODEL` | `nemotron-3.5` | ASR model name |
+| `asr.language` | `ASR_LANGUAGE` | `en-US` | Transcription locale. Use `auto` for detection or an empty string for the server default. |
 | `llm.url` | `LLAMA_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Chat completions endpoint |
 | `llm.model` | `LLAMA_MODEL` | `gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf` | Model identifier |
 | `tts.model_path` | `KOKORO_MODEL` | `models/kokoro-v1.0.onnx` | Kokoro ONNX model path |

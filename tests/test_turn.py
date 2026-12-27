@@ -166,6 +166,39 @@ class TurnTests(unittest.TestCase):
         a.asr_session.finish.return_value = ("old question", 1)
         return a
 
+    @patch("pocket_vox.controller.threading.Thread")
+    def test_submit_after_missed_release(self, thread):
+        a = self.assistant()
+        a.busy = False
+        a.on_press(a.toggle_key)
+        a._check_release(20, lambda vk: 0x8001)
+        a.on_press(a.toggle_key)
+        a.recorder.stop.assert_not_called()
+        a._check_release(20, lambda vk: 1)
+        a.on_press(a.toggle_key)
+        a.recorder.stop.assert_called_once()
+        thread.return_value.start.assert_called_once()
+        self.assertFalse(a.recording)
+        self.assertTrue(a.busy)
+
+    @patch("pocket_vox.controller.respond_pipelined")
+    def test_interrupt_speech_starts_recording_in_one_press(self, pipeline):
+        a = self.assistant()
+        old = a.cancel_event
+        def interrupt(**kwargs):
+            kwargs["on_speaking"]()
+            a.on_press(a.toggle_key)
+            a.on_release(a.toggle_key)
+            return None
+        pipeline.side_effect = interrupt
+        a._process_turn(16000, a.asr_session, old, 0, False)
+        self.assertTrue(old.is_set())
+        self.assertFalse(a.cancel_event.is_set())
+        self.assertTrue(a.recording)
+        a.recorder.start.assert_called_once()
+        self.assertEqual(list(a.history), [("old question", "[Interrupted]")])
+        self.assertEqual(list(a.ui_queue.queue)[-1], ("MODE", "REC"))
+
     @patch("pocket_vox.controller.respond_pipelined")
     def test_late_turn_cannot_publish_after_new_recording(self, pipeline):
         a = self.assistant()

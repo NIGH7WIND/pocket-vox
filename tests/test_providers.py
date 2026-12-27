@@ -9,7 +9,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from pocket_vox.config import ASRConfig
 from pocket_vox.providers import (
+    ASRClient,
     RealtimeASRSession,
     _build_realtime_ws_url,
     ensure_kokoro_asset,
@@ -112,16 +114,19 @@ class TestRealtimeASR(unittest.TestCase):
         fake_ws.__exit__.return_value = False
 
         with patch("pocket_vox.providers.ws_connect", return_value=fake_ws):
-            session = RealtimeASRSession("ws://127.0.0.1:8001/v1/audio/transcriptions/realtime")
+            session = ASRClient(ASRConfig()).start_session()
             session.send_audio(b"\x01\x02\x03\x04")
             transcript, latency_ms = session.finish()
             session._worker.join(timeout=2)  # inspect sends after background cleanup
 
         self.assertEqual(transcript, "hello world")
         self.assertGreaterEqual(latency_ms, 0.0)
-        self.assertEqual(sent_messages[0], b"\x01\x02\x03\x04")
         self.assertEqual(
-            json.loads(sent_messages[1]), {"type": "input_audio_buffer.commit"}
+            json.loads(sent_messages[0]), {"type": "session.update", "session": {"language": "en-US"}}
+        )
+        self.assertEqual(sent_messages[1], b"\x01\x02\x03\x04")
+        self.assertEqual(
+            json.loads(sent_messages[2]), {"type": "input_audio_buffer.commit"}
         )
 
 

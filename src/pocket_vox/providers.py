@@ -141,7 +141,8 @@ def _build_realtime_ws_url(base_url: str, model: str) -> str:
 class RealtimeASRSession:
     """Streams PCM16 audio chunks over WebSocket and collects the final transcript."""
 
-    def __init__(self, ws_url: str, timeout_s: float = 60.0) -> None:
+    def __init__(self, ws_url: str, timeout_s: float = 60.0, *, language: str = "") -> None:
+        self.language = language.strip()
         self.ws_url = ws_url
         self.timeout_s = timeout_s
         self._send_q: queue.Queue[bytes | None] = queue.Queue()
@@ -169,6 +170,11 @@ class RealtimeASRSession:
                         return
                     self._ws = ws
 
+                if self.language:
+                    ws.send(json.dumps({
+                        "type": "session.update",
+                        "session": {"language": self.language},
+                    }))
                 reader = threading.Thread(target=self._read_loop, args=(ws,), daemon=True)
                 reader.start()
 
@@ -277,7 +283,9 @@ class ASRClient:
 
     def start_session(self) -> RealtimeASRSession:
         """Start a new streaming ASR WebSocket session."""
-        return RealtimeASRSession(self.ws_url, timeout_s=self.cfg.timeout_s)
+        return RealtimeASRSession(
+            self.ws_url, timeout_s=self.cfg.timeout_s, language=self.cfg.language
+        )
 
 
 class LLMClient:

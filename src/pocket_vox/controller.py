@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import queue
+import sys
 import threading
 import time
 from collections import deque
@@ -48,6 +50,8 @@ class VoiceDoubtAssistant:
         self.meter = AudioMeter()
         self._shifts = set()
         self._toggle_down = False
+        self._key_lock = threading.Lock()
+        self._speaking = False
         self._with_clipboard = False
         self.lock = threading.Lock()
         self.synthesis_lock = threading.Lock()
@@ -76,9 +80,12 @@ class VoiceDoubtAssistant:
         if key in (keyboard.Key.shift, keyboard.Key.shift_l, keyboard.Key.shift_r):
             self._shifts.add(key)
             return
-        if key != self.toggle_key or self.stopped or self._toggle_down:
+        if key != self.toggle_key or self.stopped:
             return
-        self._toggle_down = True
+        with self._key_lock:
+            if self._toggle_down:
+                return
+            self._toggle_down = True
         pressed_at = time.perf_counter()
 
         with self.lock:
@@ -98,16 +105,18 @@ class VoiceDoubtAssistant:
                 cancel_event = self.cancel_event
                 with_clipboard = self._with_clipboard
                 self._set_hud("ASR", "Transcribing...")
-            elif self.busy:
-                self.cancel_event.set()
-                if self.progress is not None:
-                    self.history.append(self.progress.interrupted_turn(pressed_at))
-                    self.progress = None
-                self.busy = False
-                self._abort_asr()
-                self._set_hud("IDLE")
-                return
             else:
+                if self.busy:
+                    self.cancel_event.set()
+                    if self.progress is not None:
+                        self.history.append(self.progress.interrupted_turn(pressed_at))
+                        self.progress = None
+                    self.busy = False
+                    self._abort_asr()
+                    if not self._speaking:
+                        self._set_hud("IDLE")
+                        return
+                    self._speaking = False
                 self.cancel_event = threading.Event()
                 self._with_clipboard = bool(self._shifts) and self.config.assistant.include_clipboard_on_doubt
                 try:
@@ -150,7 +159,15 @@ class VoiceDoubtAssistant:
     def on_release(self, key) -> None:
         self._shifts.discard(key)
         if key == self.toggle_key:
-            self._toggle_down = False
+            with self._key_lock:
+                self._toggle_down = False
+
+    def _check_release(self, vk, get_key_state) -> None:
+        # A missed key-up must not suppress the next press. Only the high
+        # bit indicates physical key-down, regardless of Caps Lock state.
+        with self._key_lock:
+            if self._toggle_down and not (get_key_state(vk) & 0x8000):
+                self._toggle_down = False
 
     def _build_question(self, transcript: str, with_clipboard: bool) -> str:
         if not with_clipboard:
@@ -178,6 +195,7 @@ class VoiceDoubtAssistant:
         def speaking() -> None:
             with self.lock:
                 if current() and not cancel_event.is_set():
+                    self._speaking = True
                     self._set_hud("SPEAKING")
 
         error = None
@@ -248,6 +266,7 @@ class VoiceDoubtAssistant:
         finally:
             with self.lock:
                 if current():
+                    self._speaking = False
                     self.progress = None
                     self.busy = False
                     self._abort_asr()
@@ -266,7 +285,13 @@ class VoiceDoubtAssistant:
         ) as listener:
             self.listener = listener
             try:
-                self.stop_event.wait()
+                vk = getattr(getattr(self.toggle_key, "value", self.toggle_key), "vk", None)
+                if sys.platform == "win32" and vk is not None:
+                    get_key_state = ctypes.windll.user32.GetAsyncKeyState
+                    while not self.stop_event.wait(0.05):
+                        self._check_release(vk, get_key_state)
+                else:
+                    self.stop_event.wait()
             finally:
                 listener.stop()
                 self.listener = None
