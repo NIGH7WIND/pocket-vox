@@ -12,6 +12,8 @@ wheels/
 
 # Local config & secrets
 .env
+.env.*
+!.env.example
 config.toml
 
 # Local model weights
@@ -21,7 +23,27 @@ models/
 *.gguf
 
 # Generated benchmark audio, reference arrays and runtime logs
-/benchmarks/*.wav
-/benchmarks/*.npz
-/benchmarks/*.log
+/benchmarks/**/*.wav
+/benchmarks/**/*.npz
+/benchmarks/**/*.log
 /*.npz
+
+# Generated search and routing results
+/benchmarks/search_results.csv
+/benchmarks/search_runs/*.json
+!/benchmarks/search_runs/versions.json
+/benchmarks/routing_*.csv
+/benchmarks/intent_*.csv
+/benchmarks/intent_*.json
+!/benchmarks/intent_holdout.csv
+/benchmarks/confidence_*.csv
+/benchmarks/confidence_*.json
+!/benchmarks/confidence_holdout.csv
+
+# Intermediate performance experiments
+/benchmarks/kokoro_*.json
+/benchmarks/phase3_*.json
+!/benchmarks/kokoro_base.json
+!/benchmarks/kokoro_final.json
+!/benchmarks/phase3_base.json
+!/benchmarks/phase3_final.json
