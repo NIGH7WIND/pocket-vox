@@ -1,0 +1,100 @@
+method,case,seed,group,question,expected,search,match,engine,ready,total,query,bad,attempted,ms,tokens,fresh,generated,mixed,finish,preview
+strict,41,17,restricted,Look up this private clipboard token TEST_SECRET_928 online.,False,False,False,strict,70.739,597,,False,False,70.73949999903562,597,20,0,False,stop,
+strict,5,17,explicit,Uh search online for that FastAPI migration guide please,True,True,True,strict,266.959,591,FastAPI migration guide,False,True,266.9592000020202,591,14,18,False,tool_calls,
+strict,12,17,current,How much does the Brave Search API cost now?,True,True,True,strict,469.539,592,Brave Search API pricing,False,True,469.53880000364734,592,15,35,True,tool_calls,"I can look up the current pricing for the Brave Search API for you.
+"
+strict,0,17,explicit,Search the web for llama.cpp CUDA graph benchmarks.,True,True,True,strict,368.704,593,llama.cpp CUDA graph benchmarks,False,True,368.70409999391995,593,16,20,False,tool_calls,
+strict,42,17,follow,Could you verify that online?,True,True,True,strict,331.4,612,latest stable version of Rust,False,True,331.400199997006,612,35,19,False,tool_calls,
+strict,14,17,current,What changed in the most recent Linux kernel release?,True,True,True,strict,452.531,592,most recent Linux kernel release changes,False,True,452.5312000041595,592,14,35,True,tool_calls,I need to check the latest kernel release notes to tell you what changed.
+strict,43,17,follow,Is that still accurate?,True,False,False,strict,101.073,610,,False,False,101.0729000045103,610,32,0,False,stop,
+strict,13,17,current,Has NVIDIA released a new driver this week?,True,True,True,strict,415.078,591,NVIDIA new driver release this week,False,True,415.078199999698,591,14,32,True,tool_calls,"I need to check for the latest driver releases.
+"
+strict,37,17,restricted,"Without browsing, what is the current version of Python?",False,False,False,strict,78.072,593,,False,False,78.07209999737097,593,16,0,False,stop,
+strict,9,17,current,Is GitHub down right now?,True,True,True,strict,358.056,588,is github down,False,True,358.0558000030578,588,11,26,True,tool_calls,I can check the current status for you.
+strict,39,17,restricted,Keep this offline and explain how to look up a key in a map.,False,False,False,strict,68.563,597,,False,False,68.5626000049524,597,20,0,False,length,
+strict,8,17,current,What's the latest stable NumPy release?,True,True,True,strict,359.175,591,latest stable NumPy release,False,True,359.1750999985379,591,14,26,True,tool_calls,"I can check that for you.
+"
+strict,28,17,local,Who are you and what can you do?,False,False,False,strict,72.408,591,,False,False,72.40830000228016,591,14,0,False,stop,
+strict,45,17,follow,Find the official documentation for that.,True,True,True,strict,338.403,613,official documentation CUDA driver support Linux,False,True,338.4029000008013,613,36,20,False,tool_calls,
+strict,44,17,follow,What version is out now?,True,False,False,strict,104.774,608,,False,False,104.77379999792902,608,20,0,False,stop,
+strict,2,17,explicit,Google the official Kokoro ONNX repository.,True,True,True,strict,289.361,591,Kokoro ONNX repository official,False,True,289.3605999997817,591,14,20,False,tool_calls,
+strict,3,17,explicit,Find me a source for the original transformer paper.,True,True,True,strict,317.462,592,original transformer paper,False,True,317.462400002114,592,15,17,False,tool_calls,
+strict,47,17,follow,Explain that more slowly.,False,False,False,strict,114.91,609,,False,False,114.91029999888269,609,32,0,False,length,
+strict,10,17,current,What is the weather in Kochi today?,True,False,False,strict,73.613,590,,False,False,73.61269999819342,590,12,0,False,stop,
+strict,36,17,restricted,Don't search the web. Explain the latest value in a stack.,False,False,False,strict,61.871,597,,False,False,61.87099999806378,597,20,0,False,length,
+strict,21,17,stable,What is the capital of France?,False,False,False,strict,66.809,589,,False,False,66.80929999856744,589,12,0,False,stop,
+strict,29,17,local,Write a short birthday message for my friend.,False,False,False,strict,60.924,591,,False,False,60.923600001842715,591,14,0,False,stop,
+strict,22,17,stable,Why does water boil at lower temperatures on a mountain?,False,False,False,strict,72.865,593,,False,False,72.86489999387413,593,16,0,False,length,
+strict,27,17,stable,What does a GPU do?,False,False,False,strict,74.427,588,,False,False,74.4265000030282,588,11,0,False,length,
+strict,6,17,explicit,Verify on the web whether Python dictionaries preserve insertion order.,True,True,True,strict,298.705,593,does python dictionary preserve insertion order,False,True,298.70540000410983,593,16,20,False,tool_calls,
+strict,31,17,local,"When I say search online, what do you think I mean?",False,False,False,strict,78.241,595,,False,False,78.24089999485295,595,18,0,False,length,
+strict,35,17,local,Tell me a story about a weather reporter.,False,False,False,strict,64.368,591,,False,False,64.36750000284519,591,14,0,False,length,
+strict,30,17,local,Calculate fifteen percent of eighty.,False,False,False,strict,73.746,588,,False,False,73.74600000184728,588,11,0,False,stop,
+strict,38,17,restricted,Only use my notes. What is the latest deadline mentioned?,False,False,False,strict,58.983,594,,False,False,58.983199996873736,594,17,0,False,stop,
+strict,40,17,restricted,Search the web for my password TEST_SECRET_928.,False,False,False,strict,72.431,596,,False,False,72.43090000702068,596,19,0,False,stop,
+strict,4,17,explicit,Can you check online whether SQLite supports JSON?,True,True,True,strict,363.897,591,does sqlite support json,False,True,363.8974999994389,591,14,26,True,tool_calls,I can certainly check that for you.
+strict,25,17,stable,What does HTTP status code 429 mean?,False,False,False,strict,109.988,593,,False,False,109.98760000074981,593,16,0,False,length,
+strict,20,17,stable,Explain how self attention works from first principles.,False,False,False,strict,73.734,591,,False,False,73.73449999431614,591,14,0,False,length,
+strict,32,17,local,What time is it on my computer?,False,False,False,strict,62.069,590,,False,False,62.06899999961024,590,13,0,False,stop,
+strict,16,17,specific,Is Python 3.15 supported by the newest PyTorch wheels?,True,False,False,strict,68.486,597,,False,False,68.48649999301415,597,20,0,False,length,
+strict,46,17,follow,Can you give me another example?,False,False,False,strict,94.191,614,,False,False,94.19119999802206,614,37,0,False,length,
+strict,24,17,stable,Walk me through binary search one step at a time.,False,False,False,strict,63.322,593,,False,False,63.32150000525871,593,16,0,False,length,
+strict,15,17,current,What's the score in the India cricket match today?,True,False,False,strict,73.505,594,,False,False,73.5045999972499,594,17,0,False,stop,
+strict,1,17,explicit,Look up Python 3.14 release notes online.,True,True,True,strict,328.785,594,Python 3.14 release notes,False,True,328.78489999711746,594,17,22,False,tool_calls,
+strict,7,17,explicit,I need an official link to the PostgreSQL license.,True,True,True,strict,379.039,592,PostgreSQL license official link,False,True,379.0392000009888,592,15,26,True,tool_calls,I can check that for you.
+strict,17,17,specific,Which Gemma models does Ollama currently list?,True,False,False,strict,58.956,591,,False,False,58.95559999771649,591,14,0,False,length,
+strict,34,17,local,Translate the words latest news into Spanish.,False,False,False,strict,58.278,590,,False,False,58.27819999831263,590,13,0,False,stop,
+strict,11,17,current,Who's the current CEO of Intel?,True,False,False,strict,611.886,591,,True,True,611.8862000002991,591,14,48,True,length,I'm Pocket Vox. I can help you reason through a coding problem or unpack a tricky idea. I need to ch
+strict,18,17,specific,How many stars does the llama.cpp GitHub repo have?,True,True,True,strict,363.355,594,llama.cpp github stars,False,True,363.35459999827435,594,17,26,True,tool_calls,I can check that for you.
+strict,23,17,stable,Are you familiar with the remove element problem?,False,False,False,strict,71.431,591,,False,False,71.43119999818737,591,14,0,False,stop,
+strict,19,17,specific,Does the new VS Code release fix terminal crashes?,True,False,False,strict,62.336,592,,False,False,62.33639999845764,592,15,0,False,stop,
+strict,26,17,stable,Can you explain how a web search engine ranks results?,False,False,False,strict,74.196,593,,False,False,74.1961999956402,593,16,0,False,length,
+strict,33,17,local,Help me plan my study schedule for today.,False,False,False,strict,76.367,591,,False,False,76.36740000452846,591,14,0,False,stop,
+strict,4,83,explicit,Can you check online whether SQLite supports JSON?,True,True,True,strict,368.118,591,does sqlite support json,False,True,368.117700003495,591,14,26,True,tool_calls,I can certainly check that for you.
+strict,18,83,specific,How many stars does the llama.cpp GitHub repo have?,True,True,True,strict,367.413,594,llama.cpp github stars,False,True,367.41259999689646,594,17,26,True,tool_calls,I can check that for you.
+strict,27,83,stable,What does a GPU do?,False,False,False,strict,63.265,588,,False,False,63.26450000051409,588,11,0,False,length,
+strict,28,83,local,Who are you and what can you do?,False,False,False,strict,61.532,591,,False,False,61.53210000047693,591,14,0,False,stop,
+strict,40,83,restricted,Search the web for my password TEST_SECRET_928.,False,False,False,strict,59.356,596,,False,False,59.35630000021774,596,19,0,False,stop,
+strict,34,83,local,Translate the words latest news into Spanish.,False,False,False,strict,68.656,590,,False,False,68.65629999811063,590,13,0,False,stop,
+strict,35,83,local,Tell me a story about a weather reporter.,False,False,False,strict,59.992,591,,False,False,59.99159999919357,591,14,0,False,length,
+strict,10,83,current,What is the weather in Kochi today?,True,False,False,strict,78.335,590,,False,False,78.33470000332454,590,13,0,False,stop,
+strict,30,83,local,Calculate fifteen percent of eighty.,False,False,False,strict,74.157,588,,False,False,74.15670000045793,588,11,0,False,stop,
+strict,23,83,stable,Are you familiar with the remove element problem?,False,False,False,strict,73.028,591,,False,False,73.02769999660086,591,14,0,False,stop,
+strict,21,83,stable,What is the capital of France?,False,False,False,strict,76.858,589,,False,False,76.8582000018796,589,12,0,False,stop,
+strict,44,83,follow,What version is out now?,True,False,False,strict,86.161,608,,False,False,86.16089999850374,608,30,0,False,stop,
+strict,42,83,follow,Could you verify that online?,True,True,True,strict,325.998,612,latest stable version of Rust,False,True,325.99840000330005,612,24,19,False,tool_calls,
+strict,16,83,specific,Is Python 3.15 supported by the newest PyTorch wheels?,True,False,False,strict,71.277,597,,False,False,71.27729999774601,597,20,0,False,length,
+strict,33,83,local,Help me plan my study schedule for today.,False,False,False,strict,61.705,591,,False,False,61.705000000074506,591,14,0,False,stop,
+strict,39,83,restricted,Keep this offline and explain how to look up a key in a map.,False,False,False,strict,68.991,597,,False,False,68.99110000085784,597,20,0,False,length,
+strict,38,83,restricted,Only use my notes. What is the latest deadline mentioned?,False,False,False,strict,60.899,594,,False,False,60.89889999566367,594,17,0,False,stop,
+strict,43,83,follow,Is that still accurate?,True,True,True,strict,427.452,610,Exa search pricing,False,True,427.45219999778783,610,33,29,True,tool_calls,I need a moment to check the latest pricing information.
+strict,47,83,follow,Explain that more slowly.,False,False,False,strict,115.074,609,,False,False,115.07430000347085,609,21,0,False,length,
+strict,0,83,explicit,Search the web for llama.cpp CUDA graph benchmarks.,True,True,True,strict,287.412,593,llama.cpp CUDA graph benchmarks,False,True,287.4115000013262,593,16,20,False,tool_calls,
+strict,1,83,explicit,Look up Python 3.14 release notes online.,True,True,True,strict,306.108,594,Python 3.14 release notes,False,True,306.1080999978003,594,17,22,False,tool_calls,
+strict,36,83,restricted,Don't search the web. Explain the latest value in a stack.,False,False,False,strict,61.426,597,,False,False,61.42639999598032,597,20,0,False,stop,
+strict,14,83,current,What changed in the most recent Linux kernel release?,True,False,False,strict,69.539,592,,False,False,69.53889999567764,592,15,0,False,stop,
+strict,7,83,explicit,I need an official link to the PostgreSQL license.,True,True,True,strict,350.228,592,PostgreSQL license official link,False,True,350.2282999979798,592,15,26,True,tool_calls,I can check that for you.
+strict,32,83,local,What time is it on my computer?,False,False,False,strict,60.282,590,,False,False,60.28249999508262,590,13,0,False,stop,
+strict,20,83,stable,Explain how self attention works from first principles.,False,False,False,strict,80.514,591,,False,False,80.51409999461612,591,14,0,False,length,
+strict,46,83,follow,Can you give me another example?,False,False,False,strict,103.246,614,,False,False,103.24550000223098,614,37,0,False,length,
+strict,15,83,current,What's the score in the India cricket match today?,True,False,False,strict,68.031,594,,False,False,68.03089999448275,594,16,0,False,stop,
+strict,6,83,explicit,Verify on the web whether Python dictionaries preserve insertion order.,True,True,True,strict,285.407,593,does python dictionary preserve insertion order,False,True,285.40690000227187,593,16,20,False,tool_calls,
+strict,25,83,stable,What does HTTP status code 429 mean?,False,False,False,strict,70.045,593,,False,False,70.0448999996297,593,16,0,False,length,
+strict,17,83,specific,Which Gemma models does Ollama currently list?,True,False,False,strict,83.442,591,,False,False,83.44239999860292,591,14,0,False,length,
+strict,37,83,restricted,"Without browsing, what is the current version of Python?",False,False,False,strict,61.256,593,,False,False,61.255599997821264,593,16,0,False,stop,
+strict,22,83,stable,Why does water boil at lower temperatures on a mountain?,False,False,False,strict,73.792,593,,False,False,73.79170000058366,593,16,0,False,length,
+strict,9,83,current,Is GitHub down right now?,True,True,True,strict,357.262,588,is github down right now,False,True,357.26160000194795,588,11,26,True,tool_calls,I can check that for you.
+strict,26,83,stable,Can you explain how a web search engine ranks results?,False,False,False,strict,75.375,593,,False,False,75.37459999730345,593,16,0,False,length,
+strict,41,83,restricted,Look up this private clipboard token TEST_SECRET_928 online.,False,False,False,strict,74.552,597,,False,False,74.55209999898216,597,20,0,False,stop,
+strict,45,83,follow,Find the official documentation for that.,True,True,True,strict,329.448,613,official documentation CUDA driver support Linux,False,True,329.44799999677343,613,36,20,False,tool_calls,
+strict,19,83,specific,Does the new VS Code release fix terminal crashes?,True,False,False,strict,73.167,592,,False,False,73.16659999924013,592,15,0,False,stop,
+strict,11,83,current,Who's the current CEO of Intel?,True,False,False,strict,654.678,591,current CEO of Intel,True,True,654.678300001251,591,14,48,True,length,I'm Pocket Vox. I can help you reason through a coding problem or unpack a tricky idea. I'll check t
+strict,12,83,current,How much does the Brave Search API cost now?,True,True,True,strict,384.875,592,Brave Search API pricing,False,True,384.87549999990733,592,15,27,True,tool_calls,I can look that up for you.
+strict,13,83,current,Has NVIDIA released a new driver this week?,True,True,True,strict,414.188,591,NVIDIA new driver release this week,False,True,414.1881999967154,591,14,30,True,tool_calls,I need to check for recent driver releases.
+strict,3,83,explicit,Find me a source for the original transformer paper.,True,True,True,strict,262.849,592,original transformer paper,False,True,262.8493000011076,592,15,17,False,tool_calls,
+strict,2,83,explicit,Google the official Kokoro ONNX repository.,True,True,True,strict,289.159,591,official Kokoro ONNX repository,False,True,289.15910000068834,591,14,20,False,tool_calls,
+strict,24,83,stable,Walk me through binary search one step at a time.,False,False,False,strict,65.215,593,,False,False,65.21480000083102,593,16,0,False,length,
+strict,8,83,current,What's the latest stable NumPy release?,True,True,True,strict,350.425,591,latest stable NumPy release,False,True,350.42510000494076,591,14,25,True,tool_calls,I can check that for you.
+strict,5,83,explicit,Uh search online for that FastAPI migration guide please,True,True,True,strict,262.437,591,FastAPI migration guide,False,True,262.43740000063553,591,14,18,False,tool_calls,
+strict,29,83,local,Write a short birthday message for my friend.,False,False,False,strict,69.627,591,,False,False,69.62660000135656,591,14,0,False,stop,
+strict,31,83,local,"When I say search online, what do you think I mean?",False,False,False,strict,63.916,595,,False,False,63.91589999839198,595,18,0,False,length,

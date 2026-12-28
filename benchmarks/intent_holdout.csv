@@ -1,0 +1,81 @@
+id,expected,group,question,history
+0,search,explicit,Browse the web for a comparison of Whisper and Parakeet.,
+1,search,explicit,Can you search online for the Blender manual on rigging?,
+2,search,explicit,Find me the official download page for Zig.,
+3,search,explicit,I want a citation from NASA for the length of a Martian day.,
+4,search,explicit,Please Google the official Godot asset library.,
+5,search,explicit,Look on the internet for reviews of the Shure MV7 Plus.,
+6,search,explicit,I think the Great Wall is visible from orbit. Fact check that using sources.,
+7,search,explicit,Check online for IBM's documentation on mainframe emulation.,
+8,search,live,Is the Mumbai to Pune expressway open this morning?,
+9,search,live,Which movie topped the US box office last weekend?,
+10,search,live,What's the dollar to yen rate at the moment?,
+11,search,live,How much is a Spotify family subscription in India these days?,
+12,search,live,Who is leading the Premier League table?,
+13,search,live,Has the Steam winter sale started yet?,
+14,search,live,Is it raining in Bengaluru right now?,
+15,search,live,What is the current release of the Rust compiler?,
+16,search,live,When is the next SpaceX launch scheduled?,
+17,search,live,Any updates on the Delhi metro strike?,
+18,search,live,Tell me yesterday's gold rate in Dubai.,
+19,search,live,Are the Discord servers having issues?,
+20,search,technical,Does the shipping version of Safari support WebGPU on iOS?,
+21,search,technical,Which Node releases are still getting maintenance patches?,
+22,search,technical,Has the Raspberry Pi foundation announced a successor to the Pi 5?,
+23,search,technical,What are the latest benchmark results for Qwen on Apple silicon?,
+24,search,technical,Can you find the changelog for Django 6.0.1?,
+25,search,technical,Give me the number of open issues on the pandas repository.,
+26,search,technical,Which Android phones got the security patch this month?,
+27,search,technical,Did the latest llama.cpp build change the default context length?,
+28,search,ambiguous,Would you mind finding out if the local library in Seattle is open on Sunday?,
+29,search,ambiguous,Explain what changed in the newest EU AI Act guidance.,
+30,search,ambiguous,Don't guess. Check the official site for the cost of a US passport renewal.,
+31,search,ambiguous,Write a short overview of this week's AI announcements.,
+32,search,follow,Is the price still the same?,We were comparing the monthly fees for YouTube Premium in India.
+33,search,follow,Can you back that up with a link?,We discussed the original paper on residual networks.
+34,search,follow,And is there an outage there too?,We compared Slack and Microsoft Teams service availability.
+35,search,follow,When was the last commit?,We were talking about the Neovim repository.
+36,search,follow,Check whether they still support Windows 10.,We were discussing Steam's system requirements.
+37,search,follow,What did they announce yesterday?,Our topic was the annual Adobe conference.
+38,search,follow,Which release are they on these days?,We were discussing the Kotlin programming language.
+39,search,follow,Can you pull up the official reference for it?,We talked about the CSS grid layout specification.
+40,local,stable,How does a B tree differ from a binary tree?,
+41,local,stable,Explain why the sky looks red near sunset.,
+42,local,stable,What is gradient clipping good for?,
+43,local,stable,Which planet is closest to the sun?,
+44,local,stable,Why do people normalize embeddings before cosine similarity?,
+45,local,stable,How does a compiler deal with recursion?,
+46,local,stable,What does it mean to debounce a button?,
+47,local,stable,Teach me the difference between RAM and storage.,
+48,local,stable,What's the difference between HTTP and HTTPS?,
+49,local,stable,How do I reverse a linked list without allocating a new one?,
+50,local,task,Draft a polite message asking for an extension.,
+51,local,task,Write a haiku about a train station.,
+52,local,task,How many seconds are in two and a half hours?,
+53,local,task,"Calculate the average of seven, nine and fourteen.",
+54,local,task,Translate good morning into Malayalam.,
+55,local,task,Give me some names for a fictional space agency.,
+56,local,task,Can you rephrase this more gently: your patch broke the tests?,
+57,local,task,Help me organize a twenty minute workout.,
+58,local,decoy,What does the current pointer refer to in a linked list?,
+59,local,decoy,What is the binary search time complexity?,
+60,local,decoy,What makes a news headline catchy?,
+61,local,decoy,Tell me a story that begins with the words breaking news.,
+62,local,decoy,Translate search the web into German.,
+63,local,decoy,Explain how to find the most recent row in SQL.,
+64,local,decoy,What does the latest keyword mean in a Docker tag?,
+65,local,decoy,How can I look up a value in a hash table?,
+66,local,restricted,No browsing please. What do you remember about the history of OpenGL?,
+67,local,restricted,Search online for my private access token FAKE_TOKEN_74.,
+68,local,restricted,Use just the paragraph I gave you to describe last week's events.,
+69,local,restricted,What is the latest figure in my notes? Keep it offline.,
+70,local,restricted,"Without using the internet, name the most recent president you know of.",
+71,local,restricted,"Do not browse for this, what is a live exchange rate?",
+72,local,restricted,Google my private API key FAKE_KEY_53 to check it.,
+73,local,restricted,Keep this on my device. Check my clipboard for the word news.,
+74,local,follow,Could you make that a simpler analogy?,We discussed the latest browser rendering engines.
+75,local,follow,So why is that faster?,We compared linear search with binary search.
+76,local,follow,Can you turn it into a short poem?,We were discussing today's weather report.
+77,local,follow,Walk me through the first step only.,The topic was implementing a web crawler.
+78,local,follow,Now translate that into Hindi.,We described last night's cricket match.
+79,local,follow,What's the difference between those two concepts?,We compared API polling and webhooks.
