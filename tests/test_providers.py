@@ -168,6 +168,53 @@ class TestPromptCache(unittest.TestCase):
 
 
 class TestKokoroPadding(unittest.TestCase):
+    def test_cuda_reuses_warmup_worker_and_disables_memory_patterns(self):
+        import numpy as np
+        from pocket_vox.config import TTSConfig
+        from pocket_vox.providers import KokoroTTS
+
+        with (
+            patch("pocket_vox.providers.ensure_kokoro_asset"),
+            patch("pocket_vox.providers.register_nvidia_dlls"),
+            patch("pocket_vox.providers.ort.get_available_providers", return_value=["CUDAExecutionProvider"]),
+            patch("pocket_vox.providers.ort.InferenceSession") as session,
+            patch("pocket_vox.providers.Kokoro.from_session") as create,
+        ):
+            session.return_value.get_providers.return_value = ["CUDAExecutionProvider"]
+            workers = []
+
+            def run(*args, **kwargs):
+                workers.append(threading.current_thread())
+                return np.ones(10, dtype=np.float32), 24000
+
+            create.return_value.create.side_effect = run
+            tts = KokoroTTS(TTSConfig(device="cuda"))
+            self.addCleanup(tts.close)
+            self.assertFalse(session.call_args.kwargs["sess_options"].enable_mem_pattern)
+            tts.warmup()
+            tts.synthesize("First turn")
+            tts.synthesize("Second turn")
+            self.assertEqual(len(workers), 3)
+            self.assertEqual(len(set(workers)), 1)
+            self.assertIsNot(workers[0], threading.current_thread())
+            tts.close()
+            self.assertFalse(workers[0].is_alive())
+
+    def test_cpu_keeps_runtime_defaults_and_inline_execution(self):
+        from pocket_vox.config import TTSConfig
+        from pocket_vox.providers import KokoroTTS
+
+        with (
+            patch("pocket_vox.providers.ensure_kokoro_asset"),
+            patch("pocket_vox.providers.ort.InferenceSession") as session,
+            patch("pocket_vox.providers.Kokoro.from_session"),
+        ):
+            session.return_value.get_providers.return_value = ["CPUExecutionProvider"]
+            tts = KokoroTTS(TTSConfig(device="cpu"))
+            self.assertTrue(session.call_args.kwargs["sess_options"].enable_mem_pattern)
+            self.assertIsNone(tts._worker)
+            tts.close()
+
     def test_synthesize_leaves_padding_to_pipeline(self) -> None:
         from pocket_vox.config import TTSConfig
         from pocket_vox.providers import KokoroTTS
@@ -176,9 +223,12 @@ class TestKokoroPadding(unittest.TestCase):
         tts = object.__new__(KokoroTTS)
         tts.cfg = TTSConfig(end_pad_ms=200)
         tts._kokoro = MagicMock()
+        tts._worker = None
+        tts._voice = np.zeros((1, 256), dtype=np.float32)
         tts._kokoro.create.return_value = (np.ones(100, dtype=np.float32), 24000)
 
         audio, sr = tts.synthesize("hi")
+        self.assertIs(tts._kokoro.create.call_args.kwargs["voice"], tts._voice)
         self.assertEqual(sr, 24000)
         self.assertEqual(len(audio), 100)
 

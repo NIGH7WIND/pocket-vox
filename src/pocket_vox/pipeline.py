@@ -11,11 +11,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pocket_vox.audio import AudioMeter, PlaybackProgress, play_response
+from pocket_vox.audio import AudioMeter, Pause, PlaybackProgress, play_response
+from pocket_vox.config import TTSConfig
+from pocket_vox.pacing import pace
 from pocket_vox.providers import KokoroTTS, LLMClient
 
 CLAUSE_BREAK_RE = re.compile(r"[,;:]\s+")
-SENTENCE_BREAK_RE = re.compile(r"[.!?](?:\s+)")
+SENTENCE_BREAK_RE = re.compile(r"""[.!?…]["'”’)]*\s+""")
 
 
 @dataclass(slots=True)
@@ -40,12 +42,16 @@ def extract_ready_chunks(
     min_words: int = 7,
     first_chunk_min_words: int = 4,
     first_chunk_max_words: int = 10,
+    prefer_sentences: bool = False,
 ) -> tuple[list[str], str, bool]:
     """Split buffered LLM text into TTS-ready sentence or early clause chunks."""
     ready: list[str] = []
 
     while buffer:
         limit = 40 if emitted_first_chunk else max(1, first_chunk_max_words)
+        if prefer_sentences and not emitted_first_chunk:
+            # Allow a complete thought before resorting to a mid-sentence cut.
+            limit = max(24, limit)
         words = list(re.finditer(r"\S+\s+", buffer))
         # Hold short openings until another boundary or the final stream flush.
         minimum = 1 if emitted_first_chunk else min(first_chunk_min_words, limit)
@@ -53,14 +59,15 @@ def extract_ready_chunks(
             match.end() for match in SENTENCE_BREAK_RE.finditer(buffer)
             if len(buffer[:match.end()].split()) >= minimum
         ), None)
-        if len(words) >= limit and (boundary is None or boundary > words[limit - 1].end()):
+        forced = len(words) >= limit and (boundary is None or boundary > words[limit - 1].end())
+        if forced:
             boundary = words[limit - 1].end()
             # Prefer breaking before a conjunction over cutting a phrase in two.
             for i in range(limit - 1, max(limit // 2, min_words, minimum) - 1, -1):
                 if words[i].group().strip().lower() in {"and", "but", "because", "which", "while", "so"}:
                     boundary = words[i].start()
                     break
-        if not emitted_first_chunk:
+        if not emitted_first_chunk and (not prefer_sentences or forced):
             for clause in CLAUSE_BREAK_RE.finditer(buffer):
                 if boundary is not None and clause.end() >= boundary:
                     break
@@ -95,10 +102,11 @@ def respond_pipelined(
     synthesis_lock: threading.Lock | None = None,
     first_chunk_min_words: int = 4,
     first_chunk_max_words: int = 10,
+    prefer_sentences: bool = False,
 ) -> TurnMetrics | None:
     """Stream LLM tokens, synthesize chunks with Kokoro, and play them with barge-in."""
     text_q: queue.Queue[str | None] = queue.Queue()
-    audio_q: queue.Queue[tuple[np.ndarray, int] | None] = queue.Queue()
+    audio_q: queue.Queue[tuple[np.ndarray, int] | Pause | None] = queue.Queue()
 
     metrics = {"chunk1_synth_ms": 0.0, "playback_start_ms": 0.0, "chunks": 0}
     server_timings: dict[str, float] = {}
@@ -108,6 +116,7 @@ def respond_pipelined(
 
     def tts_worker() -> None:
         first_chunk = True
+        pending = 0
         try:
             while not cancel_event.is_set():
                 item = text_q.get()
@@ -127,6 +136,11 @@ def respond_pipelined(
                     break
                 if not len(samples) or sr <= 0:
                     raise ValueError("Speech synthesis returned invalid audio")
+                if isinstance(tts.cfg, TTSConfig):
+                    samples, head, remaining = pace(item, samples, sr, tts.cfg, timed=tts.has_timings)
+                    if pending > head:
+                        audio_q.put(Pause(pending - head))
+                    pending = remaining
                 synth_ms = (ready_at - t0) * 1000.0
                 if first_chunk:
                     metrics["tts_wait_ms"] = (t0 - t_llm_start) * 1000 - first_chunk_ready_ms
@@ -159,7 +173,7 @@ def respond_pipelined(
 
     def player_worker() -> None:
         try:
-            play_response(audio_q, cancel_event, playback_started, meter, progress)
+            play_response(audio_q, cancel_event, playback_started, meter, progress, tts.sample_rate)
         except BaseException as exc:
             errors.append(exc)
             cancel_event.set()
@@ -187,7 +201,7 @@ def respond_pipelined(
 
             ready, buffer, emitted_first = extract_ready_chunks(
                 buffer, emitted_first, first_sent_clause_min_words,
-                first_chunk_min_words, first_chunk_max_words,
+                first_chunk_min_words, first_chunk_max_words, prefer_sentences,
             )
             for chunk in ready:
                 if first_chunk_ready_ms is None:

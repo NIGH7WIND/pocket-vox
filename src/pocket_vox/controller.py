@@ -216,6 +216,14 @@ class VoiceDoubtAssistant:
                 error = "Too short" if total_samples else "No audio"
                 return
 
+            # Overlap the local GPU wake-up with final transcription. The
+            # client skips remote endpoints and coalesces in-flight primes.
+            with self.lock:
+                if not current():
+                    return
+                history = tuple(self.history)
+            self.llm.prime_history(history)
+
             # Queue PCM16 silence after the last mic chunk, without waiting in real time.
             audio = self.config.audio
             pad_frames = audio.sample_rate * self.config.asr.end_pad_ms // 1000
@@ -230,7 +238,6 @@ class VoiceDoubtAssistant:
                     error = "No speech"
                     return
                 progress = self.progress = PlaybackProgress(transcript)
-                history = tuple(self.history)
                 meter = self.meter
                 self._set_hud("THINKING", "Thinking...")
                 print(f"You: {transcript}")
@@ -249,6 +256,7 @@ class VoiceDoubtAssistant:
                 first_sent_clause_min_words=self.config.assistant.first_sent_clause_min_words,
                 first_chunk_min_words=self.config.assistant.first_chunk_min_words,
                 first_chunk_max_words=self.config.assistant.first_chunk_max_words,
+                prefer_sentences=self.config.assistant.prefer_sentences,
                 on_speaking=speaking,
                 end_pad_ms=self.config.tts.end_pad_ms,
                 meter=meter,

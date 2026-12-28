@@ -5,10 +5,12 @@ from __future__ import annotations
 import ctypes
 import json
 import queue
+import re
 import sysconfig
 import threading
 import time
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode, urlparse, urlunparse
 
@@ -18,7 +20,7 @@ import requests
 from kokoro_onnx import Kokoro
 from websockets.sync.client import connect as ws_connect
 
-from pocket_vox.config import ASRConfig, LLMConfig, ProfileConfig, TTSConfig
+from pocket_vox.config import DEFAULT_SYSTEM_PROMPT, ASRConfig, LLMConfig, ProfileConfig, TTSConfig
 
 
 KOKORO_ASSET_URLS = {
@@ -97,6 +99,8 @@ def register_nvidia_dlls() -> None:
 class KokoroTTS:
     """Kokoro ONNX text-to-speech wrapper with configurable execution provider."""
 
+    sample_rate: int | None = None
+
     def __init__(self, cfg: TTSConfig) -> None:
         self.cfg = cfg
         ensure_kokoro_asset(cfg.model_path, "model")
@@ -108,22 +112,46 @@ class KokoroTTS:
         else:
             providers = ["CPUExecutionProvider"]
 
-        session = ort.InferenceSession(str(cfg.model_path), providers=providers)
+        options = ort.SessionOptions()
+        if "CUDAExecutionProvider" in providers and "CUDAExecutionProvider" in ort.get_available_providers():
+            # Variable speech lengths can make a cached allocation pattern
+            # trigger another 512 MiB CUDA arena extension.
+            options.enable_mem_pattern = False
+        session = ort.InferenceSession(str(cfg.model_path), sess_options=options, providers=providers)
         active = session.get_providers()
         print(f"[init] Kokoro providers: {active}")
         if cfg.device == "cuda" and "CUDAExecutionProvider" not in active:
             raise RuntimeError(f"CUDAExecutionProvider missing: {active}")
 
         self._kokoro = Kokoro.from_session(session, str(cfg.voices_path))
+        self.has_timings = self._kokoro.has_timings
+        # The voice archive reloads the selected array on each lookup.
+        self._voice = self._kokoro.get_voice_style(cfg.voice)
+        # Keep CUDA inference on the same thread across warmup and turns.
+        self._worker = (
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="kokoro")
+            if "CUDAExecutionProvider" in active else None
+        )
+
+    def close(self) -> None:
+        if self._worker is not None:
+            self._worker.shutdown(cancel_futures=True)
 
     def warmup(self) -> None:
         """Run a short synthesis pass to warm up the ONNX runtime."""
-        self.synthesize("Warm up.")
+        _, self.sample_rate = self.synthesize("Warm up.")
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         """Synthesize text into float32 mono audio samples and sample rate."""
+        if self._worker is not None:
+            return self._worker.submit(self._synthesize, text).result()
+        return self._synthesize(text)
+
+    def _synthesize(self, text: str) -> tuple[np.ndarray, int]:
         samples, sample_rate = self._kokoro.create(
-            text, voice=self.cfg.voice, speed=self.cfg.speed
+            text, voice=self._voice, speed=self.cfg.speed,
+            sentence_pause=max(0, self.cfg.sentence_pause_ms) / 1000,
+            clause_pause=max(0, self.cfg.clause_pause_ms) / 1000,
         )
         return np.asarray(samples, dtype=np.float32), sample_rate
 
@@ -304,12 +332,31 @@ class LLMClient:
             self.profile_context = profile.context()
             self.system_prompt += self.profile_context
 
+    def _spoken_request(self, question: str) -> str:
+        if self.cfg.system_prompt != DEFAULT_SYSTEM_PROMPT:
+            return question
+        spoken = question.rsplit("\n\nQuestion: ", 1)[-1].lower()
+        recognition = r"\b(?:are you familiar with|do you (?:know|recognize)) (?:this|that|the) .{0,60}problem[?.! ]*$"
+        if re.search(recognition, spoken) and not re.search(r"\b(?:solve|explain|hint|solution)\b", spoken):
+            return question + "\nJust confirm the problem name in one sentence. No hints."
+        interactive = (
+            r"\b(?:one step at a time|(?:take|walk|guide|teach) me .*?step by step|"
+            r"(?:can you |please |^)(?:slow down(?: a bit)?(?=[.!?, ]*$| and )|go step by step))\b"
+        )
+        override = r"\b(?:all (?:the )?steps|full solution|don't|do not|every step|no questions)\b"
+        if re.search(interactive, spoken) and not re.search(override, spoken):
+            return question + (
+                "\nTeach me interactively. Give me one concrete example and ask me ONE question "
+                "about it. Stop before the next step."
+            )
+        return question
+
     def _messages(self, history: Sequence[tuple[str, str]], question: str) -> list[dict[str, str]]:
         messages = [{"role": "system", "content": self.system_prompt}]
         for user_msg, assistant_msg in history:
-            messages.append({"role": "user", "content": user_msg})
+            messages.append({"role": "user", "content": self._spoken_request(user_msg)})
             messages.append({"role": "assistant", "content": assistant_msg})
-        messages.append({"role": "user", "content": question})
+        messages.append({"role": "user", "content": self._spoken_request(question)})
         return messages
 
     def _prime(self, http: requests.Session, history: Sequence[tuple[str, str]]) -> None:
@@ -331,7 +378,7 @@ class LLMClient:
         print("[init] LLM ready")
 
     def prime_history(self, history: tuple[tuple[str, str], ...]) -> None:
-        """Rebuild a shifted local prompt cache while the user is speaking."""
+        """Warm the local prompt cache asynchronously during recording or ASR."""
         if not self._local or not self._prefill_lock.acquire(blocking=False):
             return
 

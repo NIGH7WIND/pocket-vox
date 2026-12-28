@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 
 import requests
 
@@ -36,11 +37,12 @@ def initialize(
     def start_tts() -> KokoroTTS:
         print(f"[init] loading Kokoro ({cfg.tts.device})...")
         client = KokoroTTS(cfg.tts)
+        cleanup.callback(client.close)
         services.check_running()
         client.warmup()
         return client
 
-    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="startup") as pool:
+    with ExitStack() as cleanup, ThreadPoolExecutor(max_workers=3, thread_name_prefix="startup") as pool:
         try:
             asr = pool.submit(start_asr)
             llm = pool.submit(start_llm)
@@ -51,6 +53,7 @@ def initialize(
                     task.result()
                 except Exception as exc:
                     raise ServiceStartupError(f"{names[task]} initialization failed: {exc}") from exc
+            cleanup.pop_all()  # Ownership transfers to the caller after all warmups succeed.
             return asr.result(), llm.result(), tts.result()
         except BaseException:
             # Stop children before the executor waits for other startup tasks.
@@ -62,6 +65,7 @@ def main() -> None:
     cfg = load_config()
     services = ServerManager(cfg)
     http = requests.Session()
+    tts = None
     try:
         try:
             asr, llm, tts = initialize(cfg, services, http)
@@ -89,6 +93,8 @@ def main() -> None:
     finally:
         services.stop()
         http.close()
+        if tts is not None:
+            tts.close()
 
 
 if __name__ == "__main__":

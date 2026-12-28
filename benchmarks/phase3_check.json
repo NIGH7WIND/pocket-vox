@@ -1,0 +1,259 @@
+{
+  "rows": [
+    {
+      "i": 0,
+      "q": "What is the capital of France",
+      "audio": [
+        [
+          "The capital of France is Paris.",
+          37888,
+          "e9c62d620026d1bbf097504af98816bbd9ebbb8838304bb7a4b0273adcb0295e"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 207.4047000005521,
+      "dac": 931.2019499993767,
+      "ttft": 353.03039999962493,
+      "chunk": 432.2764000007737,
+      "synth": 244.6792999999161,
+      "opening": 18.396700001176214,
+      "delay": 27.06554999895161,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 15,
+        "prompt_ms": 342.419,
+        "predicted_per_second": 101.19665039087207
+      }
+    },
+    {
+      "i": 1,
+      "q": "Explain gravity in one short sentence",
+      "audio": [
+        [
+          "Gravity is the force that attracts any two objects with mass.",
+          74240,
+          "daa2f3c2d5b15f0ecc05301d7090db9327606dfc744bb5f559d7a8693f2cd9bb"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 241.57989999912388,
+      "dac": 1067.1429833309958,
+      "ttft": 312.9539000001387,
+      "chunk": 446.14890000048035,
+      "synth": 332.4950999995053,
+      "opening": 18.411600000035833,
+      "delay": 27.01498333226482,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 15,
+        "prompt_ms": 300.454,
+        "predicted_per_second": 97.82968604196142
+      }
+    },
+    {
+      "i": 2,
+      "q": "What is the boiling point of water",
+      "audio": [
+        [
+          "Water boils at one hundred degrees Celsius.",
+          54272,
+          "5a92cdfe0f1e8ab8221a66c7c836dced49cbba289c47605a9badd9762423a1e1"
+        ],
+        [
+          "This is at standard atmospheric pressure.",
+          49664,
+          "a1fe6112475e8498b3231576c3796461801312deb1e92e5168b278ca7ee76e94"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 186.18179999975837,
+      "dac": 965.5150000016874,
+      "ttft": 315.2587000004132,
+      "chunk": 403.51510000073176,
+      "synth": 328.97659999980533,
+      "opening": 18.645699999979115,
+      "delay": 27.05470000182686,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 16,
+        "prompt_ms": 304.687,
+        "predicted_per_second": 84.5594452900389
+      }
+    },
+    {
+      "i": 3,
+      "q": "Explain a rainbow in one short sentence",
+      "audio": [
+        [
+          "A rainbow is a spectrum of light.",
+          40960,
+          "5b964a553ce5235cb0538cf2e9b5461ad5b4aac71c8b42af585fab3e2b0e83ab"
+        ],
+        [
+          "It appears when sunlight refracts and reflects off water droplets.",
+          83968,
+          "cc44701aa32e5cdb3bfcb9311d7e3d2e897ea95429c4738a46de4472d3f3364e"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 183.94030000126804,
+      "dac": 852.2522666680743,
+      "ttft": 232.752599999003,
+      "chunk": 321.92679999934626,
+      "synth": 299.37799999970593,
+      "opening": 18.331499999476364,
+      "delay": 27.21906666738505,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 16,
+        "prompt_ms": 222.36,
+        "predicted_per_second": 88.53997579907328
+      }
+    },
+    {
+      "i": 4,
+      "q": "What is the capital of France",
+      "audio": [
+        [
+          "The capital of France is Paris.",
+          37888,
+          "e74e64b4f739dbd7141e7afe4b11e78501bf1cd7ebeed13257cbfb81b930f95f"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 201.1997000008705,
+      "dac": 811.4793500008091,
+      "ttft": 248.89530000109517,
+      "chunk": 327.31410000087635,
+      "synth": 236.90039999928558,
+      "opening": 18.3472000007896,
+      "delay": 26.55955000045651,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 15,
+        "prompt_ms": 238.081,
+        "predicted_per_second": 102.27432530906022
+      }
+    },
+    {
+      "i": 5,
+      "q": "Explain gravity in one short sentence",
+      "audio": [
+        [
+          "Gravity is the force that attracts any two objects with mass.",
+          74240,
+          "dd093f211d2259b190de8d2b56dd92058191f788fb9ba14a2de1716c49d54cdb"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 202.8253999997105,
+      "dac": 1010.8642833329213,
+      "ttft": 338.2827000004909,
+      "chunk": 465.9228999989864,
+      "synth": 294.03240000101505,
+      "opening": 18.337799998334958,
+      "delay": 26.889683333138237,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 15,
+        "prompt_ms": 325.564,
+        "predicted_per_second": 102.05603661456576
+      }
+    },
+    {
+      "i": 6,
+      "q": "What is the boiling point of water",
+      "audio": [
+        [
+          "Water boils at one hundred degrees Celsius.",
+          54272,
+          "4474a3914fc8cd5f8b94ced75c2e6959daf2dd7871dfd485d252562358e52707"
+        ],
+        [
+          "This is at standard atmospheric pressure.",
+          49664,
+          "051edd7c4a51696c76228d7419b853bbedb561875086c329f34de9a24adb3f6c"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 179.69819999962056,
+      "dac": 998.0687833340198,
+      "ttft": 369.3973999997979,
+      "chunk": 457.1133999997983,
+      "synth": 314.37670000013895,
+      "opening": 18.327900001168018,
+      "delay": 27.274983332972624,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 16,
+        "prompt_ms": 357.74,
+        "predicted_per_second": 85.03898505971331
+      }
+    },
+    {
+      "i": 7,
+      "q": "Explain a rainbow in one short sentence",
+      "audio": [
+        [
+          "A rainbow is a spectrum of light.",
+          40960,
+          "c6667928c5ecc349ecd9c660a3a9bbe45f7dea5075a8b28d1ec74e2a03d2113f"
+        ],
+        [
+          "It appears when sunlight refracts and reflects off water droplets.",
+          83968,
+          "ec3cbca3d951266fdf8529be13e9d74da997aed15ddce6acffbc1511fa0d9395"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 212.2933999999077,
+      "dac": 868.7647666647536,
+      "ttft": 230.60850000001665,
+      "chunk": 318.9495000005991,
+      "synth": 290.81159999986994,
+      "opening": 18.317399999432382,
+      "delay": 27.099366665424895,
+      "stats": {
+        "cache_n": 384,
+        "prompt_n": 16,
+        "prompt_ms": 196.952,
+        "predicted_per_second": 88.96797153024912
+      }
+    }
+  ],
+  "peak": [
+    4054.65,
+    9305.16,
+    2225.35
+  ],
+  "idle": [
+    4054.65,
+    9212.6,
+    2225.35
+  ],
+  "medians": {
+    "asr": 202.01,
+    "dac": 948.36,
+    "ttft": 314.11,
+    "chunk": 417.9,
+    "synth": 296.71,
+    "opening": 18.34,
+    "delay": 27.06
+  }
+}

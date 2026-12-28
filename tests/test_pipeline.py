@@ -8,6 +8,24 @@ from pocket_vox.pipeline import extract_ready_chunks
 
 
 class TestPipelineChunking(unittest.TestCase):
+    def test_sentence_mode_keeps_complements_and_lists_together(self):
+        for text in (
+            "Gravity is the force that attracts any two objects with mass.",
+            "The boiling point of water at standard atmospheric pressure is 100 degrees Celsius.",
+            "A rainbow is an optical phenomenon caused by the reflection, refraction, and dispersion of sunlight by water droplets in the atmosphere.",
+        ):
+            buffer = ""
+            for word in text.split():
+                ready, buffer, _ = extract_ready_chunks(
+                    buffer + word + " ", False, prefer_sentences=True
+                )
+                self.assertEqual(ready, [text] if word.endswith(".") else [])
+
+    def test_sentence_mode_bounds_unpunctuated_speech(self):
+        ready, tail, _ = extract_ready_chunks("word " * 24 + "partial", False, prefer_sentences=True)
+        self.assertEqual(len(ready[0].split()), 24)
+        self.assertEqual(tail, "partial")
+
     def test_skips_tiny_opening_clause(self):
         text = "Yes, the first useful phrase has enough words, then more"
         ready, tail, emitted = extract_ready_chunks(text, False)

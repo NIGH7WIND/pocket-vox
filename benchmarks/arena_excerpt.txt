@@ -1,0 +1,3 @@
+2026-12-28 11:55:35.2711905 [I:onnxruntime:Default, bfc_arena.cc:333 onnxruntime::BFCArena::AllocateRawInternal] Extending BFCArena for Cuda. bin_num:0 (requested) num_bytes: 16 (actual) rounded_bytes:256
+2026-12-28 11:55:35.2723340 [I:onnxruntime:Default, bfc_arena.cc:204 onnxruntime::BFCArena::Extend] Extended allocation by 536870912 bytes.
+2026-12-28 11:55:35.2724474 [I:onnxruntime:Default, bfc_arena.cc:207 onnxruntime::BFCArena::Extend] Total allocated bytes: 1072693248

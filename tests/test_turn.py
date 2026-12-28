@@ -10,13 +10,25 @@ import numpy as np
 import sounddevice as sd
 from pynput import keyboard
 
-from pocket_vox.audio import AudioMeter, AudioRecorder, PlaybackProgress, play_response
+from pocket_vox.audio import AudioMeter, AudioRecorder, PlaybackProgress, _output_latency, play_response
 from pocket_vox.config import AppConfig
 from pocket_vox.controller import VoiceDoubtAssistant
 from pocket_vox.pipeline import respond_pipelined
 
 
 class TurnTests(unittest.TestCase):
+    @patch("pocket_vox.audio.sys.platform", "win32")
+    @patch("pocket_vox.audio.sd.query_hostapis")
+    @patch("pocket_vox.audio.sd.query_devices")
+    def test_mme_latency_preserves_faster_buffers_and_other_drivers(self, devices, hosts):
+        hosts.return_value = {"name": "MME"}
+        devices.return_value = {"hostapi": 0, "default_low_output_latency": 0.09}
+        self.assertEqual(_output_latency(), 0.03)
+        devices.return_value["default_low_output_latency"] = 0.01
+        self.assertEqual(_output_latency(), 0.01)
+        hosts.return_value = {"name": "Windows WASAPI"}
+        self.assertEqual(_output_latency(), "low")
+
     def test_meter_normalizes_pcm_and_float_and_ignores_other_modes(self):
         meter = AudioMeter()
         self.assertEqual(meter.level("REC"), 0)
@@ -94,7 +106,7 @@ class TurnTests(unittest.TestCase):
         progress = PlaybackProgress("question")
         progress.chunks.extend(["First.", "Second.", "Queued."])
         with patch("pocket_vox.audio.time.perf_counter", side_effect=[2, 2 + 3/24000]):
-            play_response(q, threading.Event(), notify, progress=progress)
+            play_response(q, threading.Event(), notify, progress=progress, rate=24000)
         self.assertEqual(progress.interrupted_turn(2.24)[1], "[Interrupted]")
         self.assertEqual(progress.interrupted_log(2.24), "Bot: [Interrupted]")
         self.assertEqual(progress.interrupted_log(2.25 + 4/24000),
@@ -105,6 +117,31 @@ class TurnTests(unittest.TestCase):
         output.assert_called_once()
         output.return_value.close.assert_called_once()
         np.testing.assert_array_equal(np.vstack(blocks).ravel(), [1, 2, 3, 4, 5, 0])
+
+    @patch("pocket_vox.audio.sd.OutputStream")
+    def test_reopen_if_warmup_rate_differs(self, output):
+        q = queue.Queue()
+        q.put((np.ones(5), 24000))
+        speculative, actual = Mock(), Mock()
+        output.side_effect = [speculative, actual]
+        actual.start.side_effect = lambda: output.call_args.kwargs["finished_callback"]()
+        play_response(q, threading.Event(), self.fail, rate=16000)
+        self.assertEqual([call.kwargs["samplerate"] for call in output.call_args_list],
+                         [16000, 24000])
+        speculative.start.assert_not_called()
+        speculative.close.assert_called_once()
+        actual.close.assert_called_once()
+
+    @patch("pocket_vox.audio.sd.OutputStream")
+    def test_preopened_stream_closes_without_start_on_empty_response(self, output):
+        q = Mock()
+        def empty():
+            output.assert_called_once()
+            return None
+        q.get.side_effect = empty
+        play_response(q, threading.Event(), self.fail, rate=24000)
+        output.return_value.start.assert_not_called()
+        output.return_value.close.assert_called_once()
 
     @patch("pocket_vox.audio.sd.OutputStream")
     def test_cancel_aborts_active_stream(self, output):
@@ -129,7 +166,7 @@ class TurnTests(unittest.TestCase):
             clock.perf_counter.return_value = 1.25
             yield "Hello"
             clock.perf_counter.return_value = 1.5
-        def playback(q, cancel, notify, meter, progress):
+        def playback(q, cancel, notify, meter, progress, rate):
             q.get(timeout=1)
             notify(2.0)
             q.get(timeout=1)
@@ -169,7 +206,7 @@ class TurnTests(unittest.TestCase):
     @patch("pocket_vox.pipeline.play_response")
     def test_padding_once_after_last_chunk(self, play):
         audio = []
-        def drain(q, cancel, notify, meter, progress):
+        def drain(q, cancel, notify, meter, progress, rate):
             while (item := q.get(timeout=1)) is not None:
                 audio.append(item[0])
         play.side_effect = drain
@@ -262,6 +299,21 @@ class TurnTests(unittest.TestCase):
                 if size:
                     expected.append(call.send_audio(bytes(size)))
                 self.assertEqual(session.method_calls, expected + [call.finish()])
+
+    def test_submit_primes_existing_history_before_asr_finishes(self):
+        a = self.assistant()
+        a.history.append(("question", "answer"))
+        def finish():
+            a.llm.prime_history.assert_called_once_with((("question", "answer"),))
+            return "", 1
+        a.asr_session.finish.side_effect = finish
+        a._process_turn(16000, a.asr_session, a.cancel_event, 0, False)
+        a.llm.prime_history.assert_called_once()
+
+    def test_too_short_recording_does_not_prime(self):
+        a = self.assistant()
+        a._process_turn(1, a.asr_session, a.cancel_event, 0, False)
+        a.llm.prime_history.assert_not_called()
 
     def test_error_is_not_immediately_hidden(self):
         a = self.assistant()

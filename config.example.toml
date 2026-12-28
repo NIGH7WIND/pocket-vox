@@ -27,6 +27,8 @@ voice = "af_heart"
 speed = 1.2
 device = "auto" # "auto", "cuda", or "cpu"
 end_pad_ms = 180 # Final response silence (ms) so speech endings don't clip
+sentence_pause_ms = 380 # Target quiet time between sentences
+clause_pause_ms = 190 # Target after commas, semicolons and colons
 
 [audio]
 sample_rate = 16000
@@ -40,6 +42,7 @@ max_history_turns = 6
 first_sent_clause_min_words = 7
 first_chunk_min_words = 4
 first_chunk_max_words = 10
+prefer_sentences = true # Prefer full sentences with a minimum first-chunk limit of 24 words
 include_clipboard_on_doubt = true # Allow Shift + toggle to request clipboard context
 clipboard_max_chars = 1500
 

@@ -86,7 +86,13 @@ On first launch, Kokoro v1.0 model files (~350 MB total) are downloaded automati
 | Press **`Ctrl+C`** in terminal | Gracefully stops the assistant and any auto-started servers |
 After interrupting speech, press again to submit the new recording. Errors appear in the HUD for two seconds and clear when you start another recording.
 
-The first speech chunk combines short sentences until at least four words (`assistant.first_chunk_min_words`). A clause can end it after seven words (`assistant.first_sent_clause_min_words`). At ten complete words (`assistant.first_chunk_max_words`), it splits near a conjunction when possible. A short reply is sent as soon as generation ends. Later chunks favor sentences up to 40 words. Set the minimum to 1 and maximum to 16 to restore the previous defaults. The player adds `tts.end_pad_ms` of silence once at the end of the response.
+The first speech chunk favors a complete sentence so Kokoro can keep a phrase's pitch and rhythm together. Short openings are grouped until four words (`assistant.first_chunk_min_words`) or generation ends. With `assistant.prefer_sentences = true`, the first chunk can reach 24 words or `assistant.first_chunk_max_words`, whichever is larger. At that limit the chunker looks for a clause or conjunction. Later chunks favor sentences up to 40 words. Set `prefer_sentences = false` to restore early clause splitting after `assistant.first_sent_clause_min_words` and the original first-chunk limit. Playback adds `tts.end_pad_ms` of silence once at the end.
+
+Pocket Vox targets 380 ms of quiet between sentences and 190 ms after commas, semicolons and colons. Adjust `tts.sentence_pause_ms` and `tts.clause_pause_ms` independently. Zero disables added silence for that type of punctuation. Existing quiet time counts toward the target. For models without phoneme timings, punctuation inside a chunk only gets extra time when a nearby quiet gap can be identified. The last chunk still uses only the final response padding.
+
+The built-in prompt favors concrete examples and conversational explanations. Explicit requests to slow down and learn interactively can add a short teaching instruction to the chat request. Recognition questions about coding problems can add a reminder to withhold hints. A custom `llm.system_prompt` disables both reminders.
+
+On valid submit, Pocket Vox starts a one-token local request with the existing history while ASR finishes. This can wake an idle GPU before the real question arrives. It costs additional inference work and is skipped for remote endpoints or an in-flight warmup. Windows MME playback requests at most 30 ms of buffering. Other audio drivers keep their native low-latency setting.
 
 ---
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import queue
+import sys
 import threading
 import time
+from dataclasses import dataclass
 
 from collections.abc import Callable
 
@@ -73,25 +75,39 @@ class AudioMeter:
         return min(1.0, max(0.0, (rms - 0.003) * 6.0) ** 0.6)
 
 
+def _output_latency() -> float | str:
+    """Use a shorter buffer for Windows MME, retaining faster native defaults."""
+    if sys.platform == "win32":
+        device = sd.query_devices(kind="output")
+        if sd.query_hostapis(device["hostapi"])["name"] == "MME":
+            return min(0.030, device["default_low_output_latency"])
+    return "low"
+
+
+@dataclass(frozen=True, slots=True)
+class Pause:
+    frames: int
+
+
 def play_response(
-    audio_q: queue.Queue[tuple[np.ndarray, int] | None],
+    audio_q: queue.Queue[tuple[np.ndarray, int] | Pause | None],
     cancel: threading.Event,
     on_start: Callable[[float], None],
     meter: AudioMeter | None = None,
     progress: PlaybackProgress | None = None,
+    rate: int | None = None,
 ) -> None:
     """Keep one mono output stream open across all chunks of a response."""
-    first = audio_q.get()
-    if first is None or cancel.is_set():
+    if cancel.is_set():
         return
-    samples, rate = first
     offset = 0
+    pause = idle = 0
     started = False
     finished = threading.Event()
     errors: list[Exception] = []
 
     def callback(out, frames, timing, _status):
-        nonlocal samples, offset, started
+        nonlocal samples, offset, started, pause, idle
         out.fill(0)
         if cancel.is_set():
             raise sd.CallbackAbort
@@ -99,15 +115,27 @@ def play_response(
         block_start = None
         try:
             while pos < frames:
+                if pause:
+                    count = min(pause, frames - pos)
+                    pause -= count
+                    pos += count
+                    if meter is not None:
+                        meter.output = None
+                    continue
                 if offset == len(samples):
                     try:
                         item = audio_q.get_nowait()
                     except queue.Empty:
+                        idle += frames - pos
                         if meter is not None and not pos:
                             meter.output = None
                         return
                     if item is None:
                         raise sd.CallbackStop
+                    if isinstance(item, Pause):
+                        pause = max(0, item.frames - idle)
+                        continue
+                    idle = 0
                     samples, sr = item
                     if sr != rate:
                         raise ValueError("TTS sample rate changed during playback")
@@ -138,11 +166,26 @@ def play_response(
             errors.append(exc)
             raise sd.CallbackAbort from exc
 
-    stream = sd.OutputStream(
-        samplerate=rate, channels=1, dtype="float32", latency="low",
-        callback=callback, finished_callback=finished.set,
-    )
+    def open_stream(sample_rate):
+        return sd.OutputStream(
+            samplerate=sample_rate, channels=1, dtype="float32", latency=_output_latency(),
+            callback=callback, finished_callback=finished.set,
+        )
+
+    # Warmup provides the rate, so device setup can overlap generation.
+    # Start callbacks only once the first audio is available.
+    stream = open_stream(rate) if rate is not None else None
     try:
+        first = audio_q.get()
+        if first is None or cancel.is_set():
+            return
+        samples, actual_rate = first
+        if stream is None or actual_rate != rate:
+            if stream is not None:
+                stream.close()
+                stream = None
+            rate = actual_rate
+            stream = open_stream(rate)
         stream.start()
         finished.wait()
         if errors:
@@ -150,7 +193,8 @@ def play_response(
     finally:
         if meter is not None:
             meter.output = None
-        stream.close()
+        if stream is not None:
+            stream.close()
 
 
 class AudioRecorder:

@@ -85,6 +85,8 @@ class TestServerManager(unittest.TestCase):
             self.assertEqual(nemo_cmd[:2], ["nemo-speech", "serve"])
             self.assertIn("--ctx-size", llama_cmd)
             self.assertIn("4096", llama_cmd)
+            self.assertEqual(llama_cmd[llama_cmd.index("-b") + 1], "512")
+            self.assertEqual(llama_cmd[llama_cmd.index("-ub") + 1], "256")
 
             mgr.stop()
             self.assertEqual(fake_proc.terminate.call_count, 2)

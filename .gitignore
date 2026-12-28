@@ -18,3 +18,10 @@ config.toml
 models/
 *.onnx
 *.bin
+*.gguf
+
+# Generated benchmark audio, reference arrays and runtime logs
+/benchmarks/*.wav
+/benchmarks/*.npz
+/benchmarks/*.log
+/*.npz

@@ -1,0 +1,269 @@
+{
+  "rows": [
+    {
+      "i": 0,
+      "q": "What is the capital of France",
+      "audio": [
+        [
+          "The capital of France is Paris.",
+          37888,
+          "64e3e570bf97572af7bbbfe46cd144422c5308dc86f26d694dfb474d44fc6e18"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 187.03199999981734,
+      "dac": 915.3662166681897,
+      "ttft": 323.41429999905813,
+      "chunk": 397.95690000028117,
+      "synth": 214.5048999991559,
+      "opening": 28.289699999731965,
+      "delay": 86.48331666881859,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 15,
+        "prompt_ms": 314.83,
+        "predicted_per_second": 107.66145854360961
+      }
+    },
+    {
+      "i": 1,
+      "q": "Explain gravity in one short sentence",
+      "audio": [
+        [
+          "Gravity is the fundamental force of attraction between any two",
+          81408,
+          "e6799a86aa5c45eb1b7f7fb6a6b25766f9d68c9cbcf356f070a9ce2539ed5d24"
+        ],
+        [
+          "objects with mass.",
+          25600,
+          "5bd72ac35650d9188960565968a4676b9b9c078d5f3df1990d8e116b867944d2"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 167.89559999961057,
+      "dac": 1066.4069499998732,
+      "ttft": 356.55190000034054,
+      "chunk": 461.110500000359,
+      "synth": 321.0362999998324,
+      "opening": 29.027000000496628,
+      "delay": 86.29144999940763,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 15,
+        "prompt_ms": 347.968,
+        "predicted_per_second": 90.74355267058276
+      }
+    },
+    {
+      "i": 2,
+      "q": "What is the boiling point of water",
+      "audio": [
+        [
+          "The boiling point of water at standard atmospheric pressure is",
+          74240,
+          "f46c33e6e5ad0d146bf1efdf4d8630ae710bc8cbe5f9dcc9f9a3e2a075d324fb"
+        ],
+        [
+          "100 degrees Celsius.",
+          36352,
+          "2bb19fb62d42f80adbc05241ce1ac1dd34482f5e7b26b96454bab6dad790c37e"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0.011933334462810308,
+      "asr": 179.97049999939918,
+      "dac": 1055.28411666819,
+      "ttft": 325.22720000088157,
+      "chunk": 429.2774000005011,
+      "synth": 329.2725999999675,
+      "opening": 29.00729999964824,
+      "delay": 86.34041666846315,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 16,
+        "prompt_ms": 316.994,
+        "predicted_per_second": 88.29892128151168
+      }
+    },
+    {
+      "i": 3,
+      "q": "Explain a rainbow in one short sentence",
+      "audio": [
+        [
+          "A rainbow is an optical phenomenon caused by the reflection,",
+          82944,
+          "b1df8c959a00b104faec0db687d7e6ec9949bfb02e6c3c4b1ce756a6a938be8d"
+        ],
+        [
+          "refraction, and dispersion of sunlight by water droplets in the atmosphere.",
+          96768,
+          "a77bdfbbeeb7eb5972f7ccd5c832ed6d471e27df64705b1a7fbbc6c008b18057"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 178.8658999994368,
+      "dac": 1019.4630500009225,
+      "ttft": 274.1618000000017,
+      "chunk": 389.61489999928745,
+      "synth": 335.0651000000653,
+      "opening": 28.251800000361982,
+      "delay": 86.55545000146958,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 16,
+        "prompt_ms": 265.288,
+        "predicted_per_second": 91.24820241041252
+      }
+    },
+    {
+      "i": 4,
+      "q": "What is the capital of France",
+      "audio": [
+        [
+          "The capital of France is Paris.",
+          37888,
+          "062ead16bb30796028fd80a3c8371d3aea80a8b832f1a79f87fd7d8eae15fe5d"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 1,
+      "gap": 0,
+      "asr": 181.53779999920516,
+      "dac": 858.550249999098,
+      "ttft": 264.4681000001583,
+      "chunk": 340.4883000002883,
+      "synth": 219.49160000076517,
+      "opening": 28.105100000175298,
+      "delay": 86.42374999908498,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 15,
+        "prompt_ms": 256.394,
+        "predicted_per_second": 105.4699344768032
+      }
+    },
+    {
+      "i": 5,
+      "q": "Explain gravity in one short sentence",
+      "audio": [
+        [
+          "Gravity is the fundamental force of attraction between any two",
+          81408,
+          "3f0789840e0798ddac94b29de1b51b4874c6e0386d9cfca4a7c8f1b85d04d892"
+        ],
+        [
+          "objects with mass.",
+          25600,
+          "224ae1d4e1b5617fb1a09521d15d5e66ae1da39cff12d6a4b15929181d6f18c2"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 163.8795000017126,
+      "dac": 1058.2319166660454,
+      "ttft": 341.91850000024715,
+      "chunk": 447.3233999997319,
+      "synth": 331.3837000005151,
+      "opening": 28.27900000011141,
+      "delay": 86.35131666596862,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 15,
+        "prompt_ms": 333.646,
+        "predicted_per_second": 89.97174887085455
+      }
+    },
+    {
+      "i": 6,
+      "q": "What is the boiling point of water",
+      "audio": [
+        [
+          "The boiling point of water at standard atmospheric pressure is",
+          74240,
+          "8a0b3a402bb41053a846ab231bb530378a36a696189a7178491a25c8fb9860a1"
+        ],
+        [
+          "100 degrees Celsius.",
+          36352,
+          "9664a832c5e41f6a5cce40876441a3a5c709ea959cf8004bf9fab51f812df6aa"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 163.73690000000352,
+      "dac": 1054.667916665494,
+      "ttft": 330.5698999993183,
+      "chunk": 436.18620000052033,
+      "synth": 338.8104999994539,
+      "opening": 28.362799999740673,
+      "delay": 86.34071666710952,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 16,
+        "prompt_ms": 321.891,
+        "predicted_per_second": 87.32056835987717
+      }
+    },
+    {
+      "i": 7,
+      "q": "Explain a rainbow in one short sentence",
+      "audio": [
+        [
+          "A rainbow is an optical phenomenon caused by the reflection,",
+          82944,
+          "839086481046c46358c4c87cad5b571d5f8d20611a5563defd222b4ac09be1c1"
+        ],
+        [
+          "refraction, and dispersion of sunlight by water droplets in the atmosphere.",
+          96768,
+          "d32648f8b9dd0f2bba1c310117ae2d55be792178c62005f95f6c357d678a9215"
+        ]
+      ],
+      "underflows": 0,
+      "completed": 2,
+      "gap": 0,
+      "asr": 165.31310000027588,
+      "dac": 1016.9054666657757,
+      "ttft": 280.3713000012067,
+      "chunk": 395.5816000016057,
+      "synth": 340.44119999998657,
+      "opening": 28.200600001582643,
+      "delay": 86.34236666512152,
+      "stats": {
+        "cache_n": 357,
+        "prompt_n": 16,
+        "prompt_ms": 271.31,
+        "predicted_per_second": 91.50939252404866
+      }
+    }
+  ],
+  "peak": [
+    4057.54,
+    9403.25,
+    2223.35
+  ],
+  "idle": [
+    4057.54,
+    9213.54,
+    2223.35
+  ],
+  "medians": {
+    "asr": 173.38,
+    "dac": 1037.07,
+    "ttft": 324.32,
+    "chunk": 413.62,
+    "synth": 330.33,
+    "opening": 28.28,
+    "delay": 86.35
+  }
+}
